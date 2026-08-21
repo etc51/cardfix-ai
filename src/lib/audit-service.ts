@@ -124,11 +124,11 @@ export function isValidCreateResult(result: unknown): result is CreateResult {
 }
 
 function validateAuditRequest(body: AuditRequest) {
-  if (!body.productUrl) {
-    return "Укажите ссылку на карточку и маркетплейс";
+  if (!body.description?.trim()) {
+    return "Вставьте название и описание карточки";
   }
 
-  if (!isValidUrl(body.productUrl)) {
+  if (body.productUrl && !isValidUrl(body.productUrl)) {
     return "Укажите корректную ссылку на карточку";
   }
 
@@ -151,7 +151,7 @@ function buildAuditPrompt(body: AuditRequest) {
     '{"score":75,"summary":"...","mainProblems":["...","...","..."],"seoTitle":"...","blockers":["...","...","..."],"recommendations":["...","...","..."],"firstFixes":["...","...","..."]}',
     "",
     `Маркетплейс: ${body.marketplace}`,
-    `Ссылка на карточку: ${body.productUrl}`,
+    `Ссылка на карточку: ${body.productUrl?.trim() || "не указана"}`,
     `Цель: ${body.goal?.trim() || "улучшить продажи и SEO"}`,
     `Описание карточки: ${limitText(body.description, 4000) || "не указано"}`,
     `Отзывы: ${limitText(body.reviews, 8000) || "не указаны"}`,
