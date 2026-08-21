@@ -1,31 +1,48 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 type Marketplace = "Ozon" | "Wildberries";
 type AuditMode = "audit" | "create";
 
+type InfographicSlide = {
+  badge: string;
+  headline: string;
+  role: string;
+  subheadline: string;
+  visualDirection: string;
+};
+
 type AuditResult = {
+  descriptionBullets: string[];
+  descriptionLead: string;
+  infographicSlides: InfographicSlide[];
+  keywords: string[];
+  missingFacts: string[];
   mode: "audit";
+  priorityActions: string[];
+  problems: string[];
+  productName: string;
   score: number;
-  summary: string;
-  mainProblems: string[];
   seoTitle: string;
-  blockers: string[];
-  recommendations: string[];
-  firstFixes: string[];
+  verdict: string;
 };
 
 type CreateResult = {
-  mode: "create";
-  seoTitle: string;
-  improvedDescription: string;
+  descriptionBullets: string[];
+  descriptionLead: string;
+  infographicSlides: InfographicSlide[];
   keywords: string[];
-  infographicIdeas: string[];
+  longTailKeywords: string[];
+  marketplaceFit: string;
+  missingFacts: string[];
+  mode: "create";
   objections: string[];
-  characteristicsIdeas: string[];
-  improvementPlan: string[];
+  positioning: string;
+  productName: string;
+  publicationChecklist: string[];
+  seoTitle: string;
 };
 
 type AuditMeta = { generatedAt: string; model: string; provider: string };
@@ -60,7 +77,7 @@ const auditExample = {
     "Набор кухонных контейнеров для хранения продуктов, 10 штук. Пластик без запаха, прозрачные стенки, герметичные крышки. Подходят для круп, макарон и готовой еды. Можно мыть в посудомоечной машине.",
   reviews:
     "Покупатели хвалят плотные крышки, но пишут, что непонятны размеры контейнеров и можно ли использовать их в микроволновке.",
-  goal: "Сделать заголовок понятнее и повысить конверсию",
+  goal: "Повысить конверсию и закрыть вопросы до покупки",
 };
 
 const createExample = {
@@ -78,9 +95,11 @@ const createExample = {
 export function AuditForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const mode: AuditMode = searchParams.get("mode") === "create" ? "create" : "audit";
+  const mode: AuditMode = searchParams.get("mode") === "audit" ? "audit" : "create";
   const [auditForm, setAuditForm] = useState(initialAuditForm);
   const [createForm, setCreateForm] = useState(initialCreateForm);
+  const [productImage, setProductImage] = useState("");
+  const [imageName, setImageName] = useState("");
   const [result, setResult] = useState<AuditResult | CreateResult | null>(null);
   const [resultMeta, setResultMeta] = useState<AuditMeta | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -94,14 +113,35 @@ export function AuditForm() {
     setResultMeta(null);
     setError("");
     setCopiedLabel("");
-    router.replace(`/?mode=${nextMode}`, { scroll: false });
+    router.replace(`/?mode=${nextMode}#tool`, { scroll: false });
     reachYandexGoal(nextMode === "audit" ? "mode_audit_selected" : "mode_create_selected");
+  }
+
+  function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Выберите изображение товара в формате JPG, PNG или WebP.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Фото больше 8 МБ. Уменьшите файл и попробуйте ещё раз.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProductImage(typeof reader.result === "string" ? reader.result : "");
+      setImageName(file.name);
+      setError("");
+    };
+    reader.readAsDataURL(file);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     reachYandexGoal("audit_submit");
     setIsLoading(true);
+    setResult(null);
     setError("");
     setCopiedLabel("");
 
@@ -122,11 +162,7 @@ export function AuditForm() {
     } catch (requestError) {
       setResult(null);
       setResultMeta(null);
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Не удалось получить результат. Попробуйте ещё раз.",
-      );
+      setError(requestError instanceof Error ? requestError.message : "Не удалось получить результат. Попробуйте ещё раз.");
     } finally {
       setIsLoading(false);
     }
@@ -138,27 +174,26 @@ export function AuditForm() {
       setCopiedLabel(label);
       window.setTimeout(() => setCopiedLabel(""), 1800);
     } catch {
-      setCopiedLabel("");
       setError("Не удалось скопировать автоматически. Выделите текст вручную.");
     }
   }
 
   return (
-    <div className="workbench">
+    <div className="studio-workbench">
       <div className="task-switch" aria-label="Выбор задачи">
-        <ModeButton number="01" isActive={mode === "audit"} title="Проверить готовую" subtitle="Найти ошибки и точки роста" onClick={() => switchMode("audit")} />
-        <ModeButton number="02" isActive={mode === "create"} title="Создать карточку" subtitle="Получить тексты и структуру" onClick={() => switchMode("create")} />
+        <ModeButton isActive={mode === "create"} title="Создать комплект" subtitle="SEO, текст и 5 макетов" onClick={() => switchMode("create")} />
+        <ModeButton isActive={mode === "audit"} title="Переделать карточку" subtitle="Найти слабое и заменить готовым" onClick={() => switchMode("audit")} />
       </div>
 
-      <div className="workbench-grid">
+      <div className="studio-grid">
         <form onSubmit={handleSubmit} className="editor-panel">
           <div className="panel-heading">
-            <div><p className="eyebrow">Входные данные</p><h2>{mode === "audit" ? "Что проверяем" : "Что создаём"}</h2></div>
+            <div><p className="eyebrow">Бриф</p><h2>{mode === "audit" ? "Покажите текущую карточку" : "Расскажите о товаре"}</h2></div>
             <button type="button" className="example-button" onClick={() => {
               if (mode === "audit") setAuditForm(auditExample);
               else setCreateForm(createExample);
               setError("");
-            }}>Заполнить пример</button>
+            }}>Вставить пример</button>
           </div>
 
           <MarketplaceField value={mode === "audit" ? auditForm.marketplace : createForm.marketplace} onChange={(marketplace) => {
@@ -166,96 +201,329 @@ export function AuditForm() {
             else setCreateForm({ ...createForm, marketplace });
           }} />
 
-          {mode === "audit" ? <AuditFields form={auditForm} setForm={setAuditForm} /> : <CreateFields form={createForm} setForm={setCreateForm} />}
+          {mode === "audit"
+            ? <AuditFields form={auditForm} setForm={setAuditForm} />
+            : <CreateFields form={createForm} setForm={setCreateForm} />}
+
+          <PhotoField productImage={productImage} imageName={imageName} onChange={handleImageChange} onRemove={() => {
+            setProductImage("");
+            setImageName("");
+          }} />
 
           {error ? <div className="form-error" role="alert"><span aria-hidden="true">!</span><p>{error}</p></div> : null}
 
           <button type="submit" disabled={isLoading} className="primary-action">
-            <span>{isLoading ? "Анализируем данные…" : mode === "audit" ? "Проверить карточку" : "Создать материалы"}</span>
-            <span aria-hidden="true">→</span>
+            <span>{isLoading ? "Собираем комплект…" : mode === "audit" ? "Переделать карточку" : "Создать готовую карточку"}</span>
+            <span aria-hidden="true">↗</span>
           </button>
-          <p className="submit-note">Бесплатно · без регистрации · результат сразу на экране</p>
+          <p className="submit-note">Фото остаётся в вашем браузере · тексты создаёт GigaChat</p>
         </form>
 
         <section id="cardfix-result" className="result-panel" aria-live="polite">
           <div className="panel-heading result-heading">
-            <div><p className="eyebrow">{resultMeta ? `${resultMeta.provider} · ${resultMeta.model}` : "AI-результат"}</p><h2>{result ? "Результат модели" : "Что вы получите"}</h2></div>
-            {result ? <button type="button" className="copy-all-button" onClick={() => copyText(resultText, "all")}>{copiedLabel === "all" ? "Скопировано" : "Копировать всё"}</button> : null}
+            <div><p className="eyebrow">{resultMeta ? `${resultMeta.provider} · ${resultMeta.model}` : "Выдача"}</p><h2>{result ? "Готовый комплект" : "Не советы. Материалы."}</h2></div>
+            {result ? <button type="button" className="copy-all-button" onClick={() => copyText(resultText, "all")}>{copiedLabel === "all" ? "Скопировано" : "Копировать тексты"}</button> : null}
           </div>
+
           {isLoading ? <LoadingState mode={mode} /> : result ? (
-            <><AiReceipt meta={resultMeta} />{result.mode === "audit" ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} /> : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} />}</>
-          ) : <EmptyResult mode={mode} />}
+            <>
+              <AiReceipt meta={resultMeta} />
+              {result.mode === "audit"
+                ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} />
+                : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} />}
+            </>
+          ) : <EmptyResult />}
         </section>
       </div>
     </div>
   );
 }
 
-function ModeButton({ number, isActive, title, subtitle, onClick }: { number: string; isActive: boolean; title: string; subtitle: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} aria-pressed={isActive} className="task-button"><span className="task-number">{number}</span><span><strong>{title}</strong><small>{subtitle}</small></span><span className="task-radio" aria-hidden="true" /></button>;
+function ModeButton({ isActive, title, subtitle, onClick }: { isActive: boolean; title: string; subtitle: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} aria-pressed={isActive} className="task-button"><span className="task-radio" aria-hidden="true" /><span><strong>{title}</strong><small>{subtitle}</small></span></button>;
 }
 
 function AuditFields({ form, setForm }: { form: typeof initialAuditForm; setForm: (form: typeof initialAuditForm) => void }) {
   return <div className="form-stack">
-    <label className="field-label"><span>Название и описание карточки <b>*</b></span><small>Скопируйте текст из карточки — так проверка будет точной</small><textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={7} placeholder="Название товара, описание, характеристики и преимущества…" /></label>
-    <label className="field-label"><span>Ссылка на карточку</span><small>Необязательно — пригодится, чтобы сохранить источник</small><input type="url" value={form.productUrl} onChange={(event) => setForm({ ...form, productUrl: event.target.value })} placeholder="https://www.ozon.ru/product/…" /></label>
-    <details className="extra-fields"><summary>Добавить отзывы и цель проверки</summary><div className="form-stack">
-      <label className="field-label"><span>Отзывы покупателей</span><textarea value={form.reviews} onChange={(event) => setForm({ ...form, reviews: event.target.value })} rows={4} placeholder="Частые жалобы, вопросы или цитаты из отзывов" /></label>
-      <label className="field-label"><span>Цель проверки</span><input value={form.goal} onChange={(event) => setForm({ ...form, goal: event.target.value })} placeholder="Например: повысить конверсию" /></label>
+    <label className="field-label"><span>Текущий заголовок, описание и характеристики <b>*</b></span><small>Чем больше фактов, тем меньше общих фраз</small><textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={8} placeholder="Вставьте всё, что сейчас есть в карточке…" /></label>
+    <label className="field-label"><span>Ссылка на карточку</span><input type="url" value={form.productUrl} onChange={(event) => setForm({ ...form, productUrl: event.target.value })} placeholder="https://www.ozon.ru/product/…" /></label>
+    <details className="extra-fields"><summary>Добавить отзывы и цель</summary><div className="form-stack">
+      <label className="field-label"><span>Отзывы и вопросы покупателей</span><textarea value={form.reviews} onChange={(event) => setForm({ ...form, reviews: event.target.value })} rows={4} placeholder="Что хвалят, о чём спрашивают, почему возвращают" /></label>
+      <label className="field-label"><span>Что нужно улучшить</span><input value={form.goal} onChange={(event) => setForm({ ...form, goal: event.target.value })} placeholder="Например: повысить конверсию" /></label>
     </div></details>
   </div>;
 }
 
 function CreateFields({ form, setForm }: { form: typeof initialCreateForm; setForm: (form: typeof initialCreateForm) => void }) {
   return <div className="form-stack">
-    <label className="field-label"><span>Категория товара <b>*</b></span><input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Например: косметика / уход за волосами" /></label>
-    <label className="field-label"><span>Что за товар <b>*</b></span><small>Опишите простыми словами: назначение, состав, размер, комплектацию</small><textarea required value={form.productDescription} onChange={(event) => setForm({ ...form, productDescription: event.target.value })} rows={6} placeholder="Например: набор из 10 контейнеров для хранения продуктов…" /></label>
-    <label className="field-label"><span>Главные преимущества</span><textarea value={form.benefits} onChange={(event) => setForm({ ...form, benefits: event.target.value })} rows={4} placeholder="Материал, удобство, комплектация, гарантия, результат" /></label>
-    <details className="extra-fields"><summary>Добавить аудиторию и вопросы покупателей</summary><div className="form-stack">
-      <label className="field-label"><span>Для кого товар</span><input value={form.audience} onChange={(event) => setForm({ ...form, audience: event.target.value })} placeholder="Например: родители, дачники, владельцы авто" /></label>
-      <label className="field-label"><span>Отзывы или частые вопросы</span><textarea value={form.questions} onChange={(event) => setForm({ ...form, questions: event.target.value })} rows={4} placeholder="Что спрашивают и в чём сомневаются покупатели" /></label>
+    <label className="field-label"><span>Категория <b>*</b></span><input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Например: хранение продуктов" /></label>
+    <label className="field-label"><span>Товар и характеристики <b>*</b></span><small>Название, материал, размер, комплектация, назначение — только подтверждённые факты</small><textarea required value={form.productDescription} onChange={(event) => setForm({ ...form, productDescription: event.target.value })} rows={7} placeholder="Что это за товар? Что входит в комплект? Какие точные характеристики известны?" /></label>
+    <label className="field-label"><span>Почему его покупают</span><textarea value={form.benefits} onChange={(event) => setForm({ ...form, benefits: event.target.value })} rows={4} placeholder="Конкретные преимущества и результат для покупателя" /></label>
+    <details className="extra-fields"><summary>Добавить аудиторию, отзывы и сомнения</summary><div className="form-stack">
+      <label className="field-label"><span>Для кого товар</span><input value={form.audience} onChange={(event) => setForm({ ...form, audience: event.target.value })} placeholder="Кто покупает и в какой ситуации" /></label>
+      <label className="field-label"><span>Отзывы, вопросы, возражения</span><textarea value={form.questions} onChange={(event) => setForm({ ...form, questions: event.target.value })} rows={4} placeholder="Что покупателю непонятно или страшно" /></label>
     </div></details>
   </div>;
 }
 
-function MarketplaceField({ value, onChange }: { value: Marketplace; onChange: (marketplace: Marketplace) => void }) {
-  return <fieldset className="marketplace-field"><legend>Маркетплейс</legend><div>{(["Ozon", "Wildberries"] as Marketplace[]).map((marketplace) => <button key={marketplace} type="button" aria-pressed={value === marketplace} className={value === marketplace ? "active" : ""} onClick={() => onChange(marketplace)}><span className={marketplace === "Ozon" ? "market-dot ozon" : "market-dot wb"} />{marketplace}</button>)}</div></fieldset>;
+function PhotoField({ productImage, imageName, onChange, onRemove }: { productImage: string; imageName: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onRemove: () => void }) {
+  return <div className="photo-field">
+    <div><strong>Фото товара для макетов</strong><small>Необязательно. Не загружается на сервер.</small></div>
+    {productImage ? <div className="photo-ready"><img src={productImage} alt="Загруженный товар" /><span>{imageName}</span><button type="button" onClick={onRemove}>Убрать</button></div> : <label className="photo-drop"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={onChange} /><span>＋</span><b>Выбрать фото</b><small>JPG, PNG или WebP · до 8 МБ</small></label>}
+  </div>;
 }
 
-function EmptyResult({ mode }: { mode: AuditMode }) {
-  const auditItems = [["Оценка 0–100", "Поймёте текущее качество карточки"], ["Ошибки и барьеры", "Что мешает показам и продажам"], ["Новый заголовок", "Готовый SEO-вариант для карточки"], ["План исправлений", "Что менять первым и почему"]];
-  const createItems = [["SEO-заголовок", "Готовый вариант под маркетплейс"], ["Описание товара", "Структурированный продающий текст"], ["Ключевые фразы", "Пять поисковых формулировок"], ["Идеи инфографики", "Содержание для будущих слайдов"]];
-  return <div className="empty-result"><div className="result-preview-label"><span className="pulse-dot" />GigaChat готов к анализу</div><div className="ai-explainer"><strong>Это не набор готовых фраз</strong><p>Модель прочитает именно ваши данные, свяжет характеристики с выгодами и соберёт новый ответ для конкретного товара.</p></div><div className="result-map">{(mode === "audit" ? auditItems : createItems).map(([title, text], index) => <div className="result-map-item" key={title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{title}</strong><p>{text}</p></div></div>)}</div><div className="free-callout"><strong>Весь AI-результат бесплатный</strong><span>Без скрытого тарифа и формы оплаты</span></div></div>;
+function MarketplaceField({ value, onChange }: { value: Marketplace; onChange: (marketplace: Marketplace) => void }) {
+  return <fieldset className="marketplace-field"><legend>Площадка</legend><div>{(["Ozon", "Wildberries"] as Marketplace[]).map((marketplace) => <button key={marketplace} type="button" aria-pressed={value === marketplace} className={value === marketplace ? "active" : ""} onClick={() => onChange(marketplace)}><span className={marketplace === "Ozon" ? "market-dot ozon" : "market-dot wb"} />{marketplace}</button>)}</div></fieldset>;
+}
+
+function EmptyResult() {
+  const samples = [
+    { n: "01", title: "SEO", text: "Название и поисковые фразы" },
+    { n: "02", title: "Текст", text: "Готовое описание с выгодами" },
+    { n: "03—07", title: "Слайды", text: "Пять макетов с PNG-экспортом" },
+  ];
+  return <div className="empty-result-v2">
+    <p className="result-kicker"><span /> НА ВЫХОДЕ</p>
+    <h3>Карточка, которую можно собирать и публиковать</h3>
+    <p>Не оценка ради оценки. Получите отдельные материалы для поиска, покупателя и дизайна.</p>
+    <div className="deliverable-stack">{samples.map((sample, index) => <article key={sample.n} className={`deliverable-card card-${index + 1}`}><span>{sample.n}</span><div><strong>{sample.title}</strong><small>{sample.text}</small></div></article>)}</div>
+    <div className="quality-promise"><b>Без выдуманных характеристик</b><span>Неизвестные данные попадут в отдельный список перед публикацией.</span></div>
+  </div>;
 }
 
 function LoadingState({ mode }: { mode: AuditMode }) {
-  return <div className="loading-state" role="status"><div className="loader-orbit" aria-hidden="true"><span /></div><p className="ai-live-label"><i /> GigaChat работает</p><h3>{mode === "audit" ? "Модель читает карточку" : "Модель создаёт материалы"}</h3><p>Это не локальный шаблон: данные отправлены AI-модели для смыслового анализа.</p><ol className="ai-steps"><li className="done"><span>✓</span>Контекст товара передан</li><li className="active"><span>AI</span>Анализируем смысл и выгоды</li><li><span>03</span>Собираем структурированный ответ</li></ol></div>;
+  return <div className="loading-state" role="status"><div className="loader-word">CF<span>AI</span></div><p className="ai-live-label"><i /> GigaChat собирает комплект</p><h3>{mode === "audit" ? "Переписываем слабые места" : "Строим карточку вокруг товара"}</h3><ol className="ai-steps"><li className="done"><span>✓</span>Факты отделены от догадок</li><li className="active"><span>AI</span>SEO и продающий текст</li><li><span>→</span>Пять слайдов инфографики</li></ol></div>;
 }
 
 function AiReceipt({ meta }: { meta: AuditMeta | null }) {
   if (!meta) return null;
-  return <div className="ai-receipt"><span className="ai-receipt-mark">AI</span><div><strong>Ответ создан моделью {meta.model}</strong><p>Уникальная генерация по введённым данным · {new Date(meta.generatedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</p></div></div>;
+  return <div className="ai-receipt"><span className="ai-receipt-mark">AI</span><div><strong>{meta.model} · генерация по вашему брифу</strong><p>{new Date(meta.generatedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })} · тексты и структура созданы заново</p></div></div>;
 }
 
-function AuditResultView({ result, copiedLabel, onCopy }: { result: AuditResult; copiedLabel: string; onCopy: (text: string, label: string) => void }) {
-  return <div className="result-content"><div className="score-row"><div className="score-badge"><strong>{result.score}</strong><span>/100</span></div><div><strong>Оценка карточки</strong><p>{result.summary}</p></div></div><ResultTextBlock title="Новый SEO-заголовок" text={result.seoTitle} copyId="seo" copiedLabel={copiedLabel} onCopy={onCopy} highlighted /><ResultListBlock title="Главные ошибки" items={result.mainProblems} tone="danger" /><ResultListBlock title="Что мешает продаже" items={result.blockers} tone="danger" /><ResultListBlock title="Рекомендации" items={result.recommendations} /><ResultListBlock title="Исправить в первую очередь" items={result.firstFixes} tone="priority" /></div>;
+function AuditResultView({ result, copiedLabel, onCopy, productImage }: { result: AuditResult; copiedLabel: string; onCopy: CopyHandler; productImage: string }) {
+  return <div className="result-content package-result">
+    <PackageLead eyebrow={`Оценка исходника ${result.score}/100`} title={result.productName} text={result.verdict} />
+    <ReadyCopy result={result} copiedLabel={copiedLabel} onCopy={onCopy} />
+    <KeywordSection keywords={result.keywords} />
+    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} />
+    <NumberedSection title="Что было слабым" items={result.problems} tone="danger" />
+    <NumberedSection title="Что исправить сначала" items={result.priorityActions} tone="priority" />
+    <MissingFacts items={result.missingFacts} />
+  </div>;
 }
 
-function CreateResultView({ result, copiedLabel, onCopy }: { result: CreateResult; copiedLabel: string; onCopy: (text: string, label: string) => void }) {
-  return <div className="result-content"><ResultTextBlock title="SEO-заголовок" text={result.seoTitle} copyId="seo" copiedLabel={copiedLabel} onCopy={onCopy} highlighted /><ResultTextBlock title="Описание карточки" text={result.improvedDescription} copyId="description" copiedLabel={copiedLabel} onCopy={onCopy} /><ResultListBlock title="Ключевые фразы" items={result.keywords} tags /><ResultListBlock title="Идеи для инфографики" items={result.infographicIdeas} /><ResultListBlock title="Возражения покупателей" items={result.objections} tone="danger" /><ResultListBlock title="Добавить в характеристики" items={result.characteristicsIdeas} /><ResultListBlock title="План доработки" items={result.improvementPlan} tone="priority" /></div>;
+function CreateResultView({ result, copiedLabel, onCopy, productImage }: { result: CreateResult; copiedLabel: string; onCopy: CopyHandler; productImage: string }) {
+  return <div className="result-content package-result">
+    <PackageLead eyebrow="Позиционирование" title={result.productName} text={result.positioning} note={result.marketplaceFit} />
+    <ReadyCopy result={result} copiedLabel={copiedLabel} onCopy={onCopy} />
+    <KeywordSection keywords={result.keywords} longTail={result.longTailKeywords} />
+    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} />
+    <NumberedSection title="Ответы на сомнения" items={result.objections} />
+    <MissingFacts items={result.missingFacts} />
+    <Checklist items={result.publicationChecklist} />
+  </div>;
 }
 
-function ResultTextBlock({ title, text, copyId, copiedLabel, onCopy, highlighted = false }: { title: string; text: string; copyId: string; copiedLabel: string; onCopy: (text: string, label: string) => void; highlighted?: boolean }) {
-  return <section className={`result-block${highlighted ? " highlighted" : ""}`}><div className="result-block-title"><h3>{title}</h3><button type="button" onClick={() => onCopy(text, copyId)}>{copiedLabel === copyId ? "Готово" : "Копировать"}</button></div><p>{text}</p></section>;
+type CopyHandler = (text: string, label: string) => void;
+
+function PackageLead({ eyebrow, title, text, note }: { eyebrow: string; title: string; text: string; note?: string }) {
+  return <section className="package-lead"><p>{eyebrow}</p><h3>{title}</h3><strong>{text}</strong>{note ? <span>{note}</span> : null}</section>;
 }
 
-function ResultListBlock({ title, items, tone = "default", tags = false }: { title: string; items: string[]; tone?: "default" | "danger" | "priority"; tags?: boolean }) {
-  return <section className={`result-block tone-${tone}`}><div className="result-block-title"><h3>{title}</h3></div>{tags ? <div className="tag-list">{items.map((item) => <span key={item}>{item}</span>)}</div> : <ol className="result-list">{items.map((item, index) => <li key={`${item}-${index}`}><span>{index + 1}</span><p>{item}</p></li>)}</ol>}</section>;
+function ReadyCopy({ result, copiedLabel, onCopy }: { result: AuditResult | CreateResult; copiedLabel: string; onCopy: CopyHandler }) {
+  const description = [result.descriptionLead, ...result.descriptionBullets.map((item) => `• ${item}`)].join("\n");
+  return <section className="ready-copy-section">
+    <div className="section-cap"><span>ГОТОВО К ВСТАВКЕ</span><h3>SEO и описание</h3></div>
+    <article className="copy-sheet accent-sheet"><div><span>SEO-заголовок</span><small>{result.seoTitle.length} знаков</small></div><p>{result.seoTitle}</p><button type="button" onClick={() => onCopy(result.seoTitle, "seo")}>{copiedLabel === "seo" ? "Скопировано" : "Копировать"}</button></article>
+    <article className="copy-sheet"><div><span>Описание для покупателя</span><small>без набивки ключами</small></div><p>{result.descriptionLead}</p><ul>{result.descriptionBullets.map((item) => <li key={item}>{item}</li>)}</ul><button type="button" onClick={() => onCopy(description, "description")}>{copiedLabel === "description" ? "Скопировано" : "Копировать"}</button></article>
+  </section>;
+}
+
+function KeywordSection({ keywords, longTail = [] }: { keywords: string[]; longTail?: string[] }) {
+  return <section className="keyword-section"><div className="section-cap"><span>ПОИСК</span><h3>SEO-карта</h3></div><div className="keyword-group"><b>Базовые фразы</b><div className="tag-list">{keywords.map((item) => <span key={item}>{item}</span>)}</div></div>{longTail.length ? <div className="keyword-group"><b>Точные длинные запросы</b><ul>{longTail.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}</section>;
+}
+
+function InfographicGallery({ slides, productName, productImage }: { slides: InfographicSlide[]; productName: string; productImage: string }) {
+  return <section className="infographic-section"><div className="section-cap section-cap-row"><div><span>ИНФОГРАФИКА</span><h3>Лента из {slides.length || 5} слайдов</h3></div><small>900 × 1200 PNG</small></div>{slides.length ? <div className="slide-deck">{slides.map((slide, index) => <figure className={`market-slide slide-theme-${index + 1}`} key={`${slide.headline}-${index}`}><div className="slide-role">{String(index + 1).padStart(2, "0")} · {slide.role}</div><div className="slide-badge">{slide.badge}</div><div className="slide-copy"><strong>{slide.headline}</strong><p>{slide.subheadline}</p></div><ProductVisual productImage={productImage} productName={productName} /><div className="slide-art-direction"><b>Макет</b><span>{slide.visualDirection}</span></div><figcaption><button type="button" onClick={() => downloadSlidePng(slide, index, productName, productImage)}>Скачать PNG ↧</button></figcaption></figure>)}</div> : <p className="empty-section-note">Модель не вернула слайды. Запустите генерацию ещё раз.</p>}</section>;
+}
+
+function ProductVisual({ productImage, productName }: { productImage: string; productName: string }) {
+  return <div className="slide-product">{productImage ? <img src={productImage} alt={productName} /> : <div className="slide-product-placeholder"><span>{getInitials(productName)}</span><small>добавьте фото</small></div>}</div>;
+}
+
+function NumberedSection({ title, items, tone = "default" }: { title: string; items: string[]; tone?: "default" | "danger" | "priority" }) {
+  if (!items.length) return null;
+  return <section className={`numbered-section tone-${tone}`}><div className="section-cap"><span>РАЗБОР</span><h3>{title}</h3></div><ol>{items.map((item, index) => <li key={`${item}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><p>{item}</p></li>)}</ol></section>;
+}
+
+function MissingFacts({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return <section className="missing-facts"><div><span>!</span><h3>Уточнить перед публикацией</h3></div><p>Эти факты модель не стала выдумывать:</p><ul>{items.map((item) => <li key={item}>{item}</li>)}</ul></section>;
+}
+
+function Checklist({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return <section className="publish-checklist"><div className="section-cap"><span>ФИНИШ</span><h3>Перед публикацией</h3></div><ul>{items.map((item) => <li key={item}><span>□</span>{item}</li>)}</ul></section>;
+}
+
+async function downloadSlidePng(slide: InfographicSlide, index: number, productName: string, productImage: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 900;
+  canvas.height = 1200;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+
+  const palettes = [
+    { background: "#F4F0FF", ink: "#17142B", accent: "#7057FF", shape: "#FFBF47" },
+    { background: "#DDF7EE", ink: "#10261F", accent: "#007A5A", shape: "#FF6B4A" },
+    { background: "#FFF0DA", ink: "#2D1A0A", accent: "#E74F2E", shape: "#315BFF" },
+    { background: "#E8F1FF", ink: "#101A32", accent: "#2855D9", shape: "#D8FF57" },
+    { background: "#FFE8F1", ink: "#301322", accent: "#C92D6B", shape: "#7A5CFF" },
+  ];
+  const palette = palettes[index % palettes.length];
+  context.fillStyle = palette.background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = palette.shape;
+  context.beginPath();
+  context.arc(735, 590, 245, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = palette.accent;
+  context.fillRect(0, 0, 900, 18);
+
+  context.fillStyle = palette.ink;
+  context.font = "700 24px Arial";
+  context.fillText(`${String(index + 1).padStart(2, "0")} · ${slide.role.toUpperCase()}`, 64, 82);
+
+  context.fillStyle = palette.accent;
+  roundRect(context, 64, 112, Math.max(160, slide.badge.length * 18 + 48), 54, 27);
+  context.fill();
+  context.fillStyle = "#FFFFFF";
+  context.font = "700 22px Arial";
+  context.fillText(slide.badge.toUpperCase(), 88, 148);
+
+  if (productImage) {
+    try {
+      const image = await loadImage(productImage);
+      const scale = Math.min(470 / image.width, 500 / image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      context.save();
+      context.shadowColor = "rgba(20,20,40,.24)";
+      context.shadowBlur = 36;
+      context.drawImage(image, 900 - width - 56, 360, width, height);
+      context.restore();
+    } catch {
+      drawProductPlaceholder(context, productName, palette.ink, palette.background);
+    }
+  } else {
+    drawProductPlaceholder(context, productName, palette.ink, palette.background);
+  }
+
+  context.fillStyle = palette.ink;
+  context.font = "800 68px Arial";
+  const headlineBottom = wrapCanvasText(context, slide.headline, 64, 265, 610, 76, 3);
+  context.font = "500 32px Arial";
+  wrapCanvasText(context, slide.subheadline, 64, headlineBottom + 34, 540, 43, 3);
+
+  context.fillStyle = "rgba(255,255,255,.82)";
+  roundRect(context, 52, 965, 796, 166, 24);
+  context.fill();
+  context.fillStyle = palette.ink;
+  context.font = "700 20px Arial";
+  context.fillText("CARD FIX · ГОТОВЫЙ МАКЕТ", 82, 1011);
+  context.font = "500 22px Arial";
+  wrapCanvasText(context, slide.visualDirection, 82, 1055, 730, 31, 3);
+
+  const link = document.createElement("a");
+  link.download = `cardfix-slide-${index + 1}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+  reachYandexGoal("slide_png_download");
+}
+
+function drawProductPlaceholder(context: CanvasRenderingContext2D, productName: string, ink: string, background: string) {
+  context.save();
+  context.translate(610, 440);
+  context.rotate(-0.08);
+  context.fillStyle = "rgba(255,255,255,.9)";
+  context.shadowColor = "rgba(20,20,40,.2)";
+  context.shadowBlur = 30;
+  roundRect(context, 0, 0, 238, 370, 36);
+  context.fill();
+  context.shadowBlur = 0;
+  context.strokeStyle = ink;
+  context.lineWidth = 6;
+  context.stroke();
+  context.fillStyle = background;
+  roundRect(context, 29, 30, 180, 208, 28);
+  context.fill();
+  context.fillStyle = ink;
+  context.font = "800 64px Arial";
+  context.textAlign = "center";
+  context.fillText(getInitials(productName), 119, 158);
+  context.font = "700 18px Arial";
+  wrapCanvasText(context, productName, 30, 285, 178, 25, 3, "center");
+  context.restore();
+}
+
+function roundRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+  const r = Math.min(radius, width / 2, height / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + width, y, x + width, y + height, r);
+  context.arcTo(x + width, y + height, x, y + height, r);
+  context.arcTo(x, y + height, x, y, r);
+  context.arcTo(x, y, x + width, y, r);
+  context.closePath();
+}
+
+function wrapCanvasText(context: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number, align: CanvasTextAlign = "left") {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (context.measureText(next).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+      if (lines.length === maxLines - 1) break;
+    } else {
+      line = next;
+    }
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  context.textAlign = align;
+  const drawX = align === "center" ? x + maxWidth / 2 : x;
+  lines.forEach((item, index) => context.fillText(item, drawX, y + index * lineHeight));
+  context.textAlign = "left";
+  return y + Math.max(0, lines.length - 1) * lineHeight;
+}
+
+function loadImage(source: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = source;
+  });
+}
+
+function getInitials(value: string) {
+  return value.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "CF";
 }
 
 function formatResult(result: AuditResult | CreateResult) {
-  if (result.mode === "audit") return [`ОЦЕНКА: ${result.score}/100`, `\nКРАТКИЙ ВЫВОД\n${result.summary}`, `\nНОВЫЙ SEO-ЗАГОЛОВОК\n${result.seoTitle}`, `\nГЛАВНЫЕ ОШИБКИ\n${formatList(result.mainProblems)}`, `\nЧТО МЕШАЕТ ПРОДАЖЕ\n${formatList(result.blockers)}`, `\nРЕКОМЕНДАЦИИ\n${formatList(result.recommendations)}`, `\nИСПРАВИТЬ В ПЕРВУЮ ОЧЕРЕДЬ\n${formatList(result.firstFixes)}`].join("\n");
-  return [`SEO-ЗАГОЛОВОК\n${result.seoTitle}`, `\nОПИСАНИЕ КАРТОЧКИ\n${result.improvedDescription}`, `\nКЛЮЧЕВЫЕ ФРАЗЫ\n${formatList(result.keywords)}`, `\nИДЕИ ДЛЯ ИНФОГРАФИКИ\n${formatList(result.infographicIdeas)}`, `\nВОЗРАЖЕНИЯ ПОКУПАТЕЛЕЙ\n${formatList(result.objections)}`, `\nДОБАВИТЬ В ХАРАКТЕРИСТИКИ\n${formatList(result.characteristicsIdeas)}`, `\nПЛАН ДОРАБОТКИ\n${formatList(result.improvementPlan)}`].join("\n");
+  const common = [
+    `ТОВАР\n${result.productName}`,
+    `\nSEO-ЗАГОЛОВОК\n${result.seoTitle}`,
+    `\nОПИСАНИЕ\n${result.descriptionLead}\n${formatList(result.descriptionBullets)}`,
+    `\nКЛЮЧЕВЫЕ ФРАЗЫ\n${formatList(result.keywords)}`,
+    `\nИНФОГРАФИКА\n${result.infographicSlides.map((slide, index) => `${index + 1}. ${slide.role}: ${slide.headline} — ${slide.subheadline}\nМакет: ${slide.visualDirection}`).join("\n")}`,
+    `\nУТОЧНИТЬ\n${formatList(result.missingFacts)}`,
+  ];
+  if (result.mode === "audit") return [...common, `\nПРОБЛЕМЫ\n${formatList(result.problems)}`, `\nПРИОРИТЕТЫ\n${formatList(result.priorityActions)}`].join("\n");
+  return [`ПОЗИЦИОНИРОВАНИЕ\n${result.positioning}`, ...common, `\nДЛИННЫЕ ЗАПРОСЫ\n${formatList(result.longTailKeywords)}`, `\nВОЗРАЖЕНИЯ\n${formatList(result.objections)}`, `\nПЕРЕД ПУБЛИКАЦИЕЙ\n${formatList(result.publicationChecklist)}`].join("\n");
 }
 
 function formatList(items: string[]) { return items.map((item, index) => `${index + 1}. ${item}`).join("\n"); }

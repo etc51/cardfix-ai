@@ -4,9 +4,9 @@ import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CardFix AI",
+  title: "CardFix AI — карточка маркетплейса под ключ",
   description:
-    "AI-сервис для проверки, создания и улучшения карточек Ozon и Wildberries.",
+    "SEO-заголовок, продающий текст и пять PNG-макетов инфографики для Ozon и Wildberries.",
 };
 
 const yandexMetrikaId = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;
@@ -59,16 +59,16 @@ export default function RootLayout({
               <span>CardFix <b>AI</b></span>
             </Link>
             <div className="header-actions">
-              <span className="free-status"><i /> Все функции бесплатны</span>
-              <Link href="/#tool" className="header-cta">Начать <span>→</span></Link>
+              <span className="free-status"><i /> Бесплатная AI-студия</span>
+              <Link href="/?mode=create#tool" className="header-cta">Собрать карточку <span>↘</span></Link>
             </div>
           </div>
         </header>
         {children}
         <footer className="site-footer">
           <div className="footer-inner">
-            <p>CardFix AI · инструмент для карточек Ozon и Wildberries</p>
-            <p>Бесплатно · без регистрации</p>
+            <p>CardFix AI · SEO, тексты и инфографика для маркетплейсов</p>
+            <p>Ozon · Wildberries · бесплатно</p>
           </div>
         </footer>
       </body>

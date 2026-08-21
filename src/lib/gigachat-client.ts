@@ -195,8 +195,8 @@ async function requestGigaChatText(accessToken: string, messages: GigaChatMessag
     body: JSON.stringify({
       model,
       messages,
-      temperature: 0.3,
-      max_tokens: 1800,
+      temperature: 0.25,
+      max_tokens: 3200,
     }),
   });
 

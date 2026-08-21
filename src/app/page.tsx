@@ -6,36 +6,21 @@ export default function Home() {
     <main className="app-main">
       <section className="intro">
         <div className="intro-copy">
-          <p className="eyebrow"><span /> Seller tool · Ozon + Wildberries</p>
-          <h1>Карточка,<br /><em>за которую цепляется глаз.</em></h1>
+          <p className="eyebrow"><span /> Контент-студия для Ozon и Wildberries</p>
+          <h1>Не «идеи».<br /><em>Готовая карточка.</em></h1>
           <p className="intro-lead">
-            Проверьте готовую карточку или создайте новую. Полный результат — сразу,
-            бесплатно и без регистрации.
+            SEO-заголовок, продающий текст и пять слайдов инфографики из одного брифа.
+            Добавьте фото товара — скачайте готовые PNG-макеты.
           </p>
-          <div className="intro-proof">
-            <span><b>01</b> Текст</span>
-            <span><b>02</b> SEO</span>
-            <span><b>03</b> Инфографика</span>
-          </div>
+          <a className="hero-action" href="#tool">Собрать карточку бесплатно <span>↘</span></a>
+          <p className="hero-note">Без регистрации · фото не уходит на сервер</p>
         </div>
-        <div className="card-showcase" aria-hidden="true">
-          <div className="showcase-label"><i /> CARD SCAN · LIVE</div>
-          <div className="market-card back-card"><span>WB</span></div>
-          <div className="market-card front-card">
-            <div className="product-visual">
-              <span className="product-cap" />
-              <span className="product-body"><i>10</i><small>шт</small></span>
-              <span className="product-shadow" />
-            </div>
-            <div className="product-copy">
-              <span>Хранение / кухня</span>
-              <strong>Набор герметичных контейнеров</strong>
-              <div><i /><i /><i /><i /><i /></div>
-            </div>
-            <div className="scan-line" />
-          </div>
-          <div className="score-sticker ai-sticker"><strong>AI</strong><span>анализ<br />смысла</span></div>
-          <div className="showcase-note">GigaChat · не шаблонный скрипт</div>
+        <div className="hero-deck" aria-hidden="true">
+          <div className="hero-deck-label">ОДИН БРИФ → ГОТОВАЯ ЛЕНТА</div>
+          <article className="hero-slide hero-slide-one"><span>01 · ОБЛОЖКА</span><b>Порядок<br />на кухне</b><i>10 контейнеров</i><div className="hero-product"><em>10</em><small>шт</small></div></article>
+          <article className="hero-slide hero-slide-two"><span>02 · ВЫГОДА</span><b>Не протекают</b><i>Герметичные крышки</i></article>
+          <article className="hero-slide hero-slide-three"><span>03 · ХРАНЕНИЕ</span><b>Меньше места</b><i>Складываются друг в друга</i></article>
+          <div className="hero-ai-stamp"><strong>AI</strong><span>SEO + COPY<br />+ DESIGN</span></div>
         </div>
       </section>
       <section id="tool" className="tool-section">
