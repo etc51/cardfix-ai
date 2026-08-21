@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "CardFix AI — карточка маркетплейса под ключ",
   description:
-    "SEO-заголовок, продающий текст и пять PNG-макетов инфографики для Ozon и Wildberries.",
+    "SEO-заголовок, продающий текст и пять фотореалистичных AI-слайдов для Ozon и Wildberries.",
 };
 
 const yandexMetrikaId = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;

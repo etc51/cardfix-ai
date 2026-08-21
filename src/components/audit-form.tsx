@@ -181,7 +181,7 @@ export function AuditForm() {
   return (
     <div className="studio-workbench">
       <div className="task-switch" aria-label="Выбор задачи">
-        <ModeButton isActive={mode === "create"} title="Создать комплект" subtitle="SEO, текст и 5 макетов" onClick={() => switchMode("create")} />
+        <ModeButton isActive={mode === "create"} title="Создать комплект" subtitle="SEO, текст и 5 фотослайдов" onClick={() => switchMode("create")} />
         <ModeButton isActive={mode === "audit"} title="Переделать карточку" subtitle="Найти слабое и заменить готовым" onClick={() => switchMode("audit")} />
       </div>
 
@@ -268,7 +268,7 @@ function CreateFields({ form, setForm }: { form: typeof initialCreateForm; setFo
 
 function PhotoField({ productImage, imageName, onChange, onRemove }: { productImage: string; imageName: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onRemove: () => void }) {
   return <div className="photo-field">
-    <div><strong>Фото товара для макетов</strong><small>Необязательно. Не загружается на сервер.</small></div>
+    <div><strong>Фото настоящего товара</strong><small>Наложим на AI-сцену. Фото не уходит на сервер.</small></div>
     {productImage ? <div className="photo-ready"><img src={productImage} alt="Загруженный товар" /><span>{imageName}</span><button type="button" onClick={onRemove}>Убрать</button></div> : <label className="photo-drop"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={onChange} /><span>＋</span><b>Выбрать фото</b><small>JPG, PNG или WebP · до 8 МБ</small></label>}
   </div>;
 }
@@ -281,7 +281,7 @@ function EmptyResult() {
   const samples = [
     { n: "01", title: "SEO", text: "Название и поисковые фразы" },
     { n: "02", title: "Текст", text: "Готовое описание с выгодами" },
-    { n: "03—07", title: "Слайды", text: "Пять макетов с PNG-экспортом" },
+    { n: "03—07", title: "AI-фото", text: "Пять фотореалистичных PNG-слайдов" },
   ];
   return <div className="empty-result-v2">
     <p className="result-kicker"><span /> НА ВЫХОДЕ</p>
@@ -293,7 +293,7 @@ function EmptyResult() {
 }
 
 function LoadingState({ mode }: { mode: AuditMode }) {
-  return <div className="loading-state" role="status"><div className="loader-word">CF<span>AI</span></div><p className="ai-live-label"><i /> GigaChat собирает комплект</p><h3>{mode === "audit" ? "Переписываем слабые места" : "Строим карточку вокруг товара"}</h3><ol className="ai-steps"><li className="done"><span>✓</span>Факты отделены от догадок</li><li className="active"><span>AI</span>SEO и продающий текст</li><li><span>→</span>Пять слайдов инфографики</li></ol></div>;
+  return <div className="loading-state" role="status"><div className="loader-word">CF<span>AI</span></div><p className="ai-live-label"><i /> GigaChat собирает комплект</p><h3>{mode === "audit" ? "Переписываем слабые места" : "Строим карточку вокруг товара"}</h3><ol className="ai-steps"><li className="done"><span>✓</span>Факты отделены от догадок</li><li className="active"><span>AI</span>SEO и продающий текст</li><li><span>→</span>Фотореалистичная AI-съёмка</li></ol></div>;
 }
 
 function AiReceipt({ meta }: { meta: AuditMeta | null }) {
@@ -353,8 +353,6 @@ function InfographicGallery({ slides, productName, productImage }: { slides: Inf
     const controller = new AbortController();
     imageUrls.current.forEach((url) => URL.revokeObjectURL(url));
     imageUrls.current.clear();
-    setRenderedSlides(slides.map(() => null));
-    setRenderStatuses(slides.map(() => "idle"));
 
     let cursor = 0;
     async function worker() {
@@ -376,7 +374,13 @@ function InfographicGallery({ slides, productName, productImage }: { slides: Inf
       }
     }
 
-    void Promise.all([worker(), worker()]);
+    async function startRender() {
+      setRenderedSlides(slides.map(() => null));
+      setRenderStatuses(slides.map(() => "idle"));
+      await Promise.all([worker(), worker()]);
+    }
+
+    void startRender();
     return () => controller.abort();
   }, [productImage, productName, renderVersion, slides]);
 

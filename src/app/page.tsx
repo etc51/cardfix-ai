@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import { AuditForm } from "@/components/audit-form";
 
 export default function Home() {
@@ -9,18 +10,23 @@ export default function Home() {
           <p className="eyebrow"><span /> Контент-студия для Ozon и Wildberries</p>
           <h1>Не «идеи».<br /><em>Готовая карточка.</em></h1>
           <p className="intro-lead">
-            SEO-заголовок, продающий текст и пять слайдов инфографики из одного брифа.
-            Добавьте фото товара — скачайте готовые PNG-макеты.
+            SEO-заголовок, продающий текст и пять фотореалистичных AI-слайдов из одного брифа.
+            Добавьте фото товара — скачайте готовую ленту в PNG.
           </p>
           <a className="hero-action" href="#tool">Собрать карточку бесплатно <span>↘</span></a>
           <p className="hero-note">Без регистрации · фото не уходит на сервер</p>
         </div>
         <div className="hero-deck" aria-hidden="true">
-          <div className="hero-deck-label">ОДИН БРИФ → ГОТОВАЯ ЛЕНТА</div>
-          <article className="hero-slide hero-slide-one"><span>01 · ОБЛОЖКА</span><b>Порядок<br />на кухне</b><i>10 контейнеров</i><div className="hero-product"><em>10</em><small>шт</small></div></article>
-          <article className="hero-slide hero-slide-two"><span>02 · ВЫГОДА</span><b>Не протекают</b><i>Герметичные крышки</i></article>
-          <article className="hero-slide hero-slide-three"><span>03 · ХРАНЕНИЕ</span><b>Меньше места</b><i>Складываются друг в друга</i></article>
-          <div className="hero-ai-stamp"><strong>AI</strong><span>SEO + COPY<br />+ DESIGN</span></div>
+          <div className="hero-deck-label">AI PRODUCT SHOOT · 01/05</div>
+          <article className="hero-photo-card">
+            <Image src="/cardfix-photoreal-hero.png" alt="" fill priority sizes="(max-width: 1000px) 92vw, 43vw" />
+            <div className="hero-photo-shade" />
+            <span>01 · ОБЛОЖКА</span>
+            <b>Порядок<br />начинается здесь</b>
+            <i>Фотореалистичная сцена + точный текст</i>
+            <small>CF / AI STUDIO</small>
+          </article>
+          <div className="hero-ai-stamp"><strong>AI</strong><span>PHOTO + SEO<br />+ COPY</span></div>
         </div>
       </section>
       <section id="tool" className="tool-section">
