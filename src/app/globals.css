@@ -551,6 +551,38 @@ body { background: var(--studio-paper); color: var(--studio-ink); }
 .publish-checklist ul { margin:0; padding:0; display:grid; gap:10px; list-style:none; }
 .publish-checklist li { display:grid; grid-template-columns:20px 1fr; gap:9px; color:#d8d4e2; font-size:11px; line-height:1.45; }
 .publish-checklist li span { color:var(--studio-yellow); font-size:17px; line-height:.8; }
+
+.seo-home-section { border-top:1px solid #d7d2e2; color:var(--studio-ink); background:#ebe9f3; }
+.seo-home-shell { width:min(1180px,calc(100% - 40px)); margin:0 auto; padding:72px 0; }
+.seo-home-intro { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:18px 54px; align-items:start; }
+.seo-home-intro > p { margin:8px 0 0; color:var(--studio-violet-dark); font:800 10px/1.4 var(--font-mono); letter-spacing:.1em; }
+.seo-home-intro h2 { margin:0; font-family:"Arial Black","Segoe UI Black",var(--font-sans); font-size:clamp(32px,4vw,55px); line-height:.98; letter-spacing:-.06em; }
+.seo-home-intro > span { grid-column:2; color:#5d5869; font-size:16px; line-height:1.7; }
+.seo-service-grid { margin-top:42px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:1px solid #c9c4d5; background:#fff; }
+.seo-service-grid article { min-width:0; padding:25px; border-right:1px solid #d5d1de; }
+.seo-service-grid article:last-child { border-right:0; }
+.seo-service-grid h3 { margin:0; font-size:18px; }
+.seo-service-grid p { margin:11px 0 0; color:#615c6c; font-size:13px; line-height:1.65; }
+.seo-market-links { margin-top:42px; padding:28px; color:#fff; background:var(--studio-ink); }
+.seo-market-links h2 { margin:0 0 18px; font-size:24px; }
+.seo-market-links > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:#4a4657; }
+.seo-market-links a { padding:14px 16px; background:#24202f; font-size:13px; font-weight:750; }
+.seo-market-links a:hover { color:var(--studio-ink); background:var(--studio-yellow); }
+.seo-faq { margin-top:42px; }
+.seo-faq > h2 { margin:0 0 18px; font-size:28px; }
+.seo-faq details { border-top:1px solid #c9c4d5; padding:17px 2px; }
+.seo-faq details:last-child { border-bottom:1px solid #c9c4d5; }
+.seo-faq summary { cursor:pointer; font-size:15px; font-weight:800; }
+.seo-faq p { max-width:760px; margin:10px 0 0; color:#625d6e; font-size:13px; line-height:1.65; }
+
+.prose-cardfix { margin-top:36px; }
+.prose-cardfix section + section { margin-top:34px; padding-top:32px; border-top:1px solid var(--line); }
+.prose-cardfix h2 { margin:0 0 14px; font-size:28px; line-height:1.2; letter-spacing:-.025em; }
+.prose-cardfix p { margin:0; color:#4e596b; font-size:16px; line-height:1.8; }
+.prose-cardfix p + p { margin-top:14px; }
+.prose-cardfix ul { margin:17px 0 0; padding:0; display:grid; gap:9px; list-style:none; }
+.prose-cardfix li { position:relative; padding-left:24px; color:#414d60; line-height:1.65; }
+.prose-cardfix li::before { content:"→"; position:absolute; left:0; color:var(--accent); font-weight:900; }
 .site-footer { border-top-color:#dedcea; }
 
 @media (max-width: 1100px) {
@@ -559,6 +591,8 @@ body { background: var(--studio-paper); color: var(--studio-ink); }
   .studio-grid { grid-template-columns:1fr; }
   .studio-grid .editor-panel { border-right:0; border-bottom:1px solid #dedbea; }
   .studio-grid .result-panel { min-height:0; }
+  .seo-home-intro { grid-template-columns:1fr; }
+  .seo-home-intro > span { grid-column:auto; }
 }
 
 @media (max-width: 640px) {
@@ -596,4 +630,14 @@ body { background: var(--studio-paper); color: var(--studio-ink); }
   .market-slide { padding:16px; }
   .slide-copy strong { font-size:25px; }
   .keyword-group ul { columns:1; }
+  .seo-home-shell { width:min(100% - 28px,1180px); padding:50px 0; }
+  .seo-home-intro h2 { font-size:34px; }
+  .seo-home-intro > span { font-size:14px; }
+  .seo-service-grid { grid-template-columns:1fr; }
+  .seo-service-grid article { border-right:0; border-bottom:1px solid #d5d1de; }
+  .seo-service-grid article:last-child { border-bottom:0; }
+  .seo-market-links { padding:20px; }
+  .seo-market-links > div { grid-template-columns:1fr; }
+  .prose-cardfix h2 { font-size:24px; }
+  .prose-cardfix p { font-size:15px; }
 }
