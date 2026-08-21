@@ -77,7 +77,8 @@ export function validateAuditPayload(body: AuditApiRequest) {
 }
 
 export async function generateAuditResult(body: AuditRequest): Promise<AuditResult> {
-  const rawResult = await requestGigaChatJson(buildAuditPrompt(body));
+  const draft = await requestGigaChatJson(buildAuditPrompt(body));
+  const rawResult = await requestGigaChatJson(buildAuditReviewPrompt(body, draft));
   const productName = normalizeString(rawResult.productName) || "Товар";
 
   return {
@@ -97,7 +98,8 @@ export async function generateAuditResult(body: AuditRequest): Promise<AuditResu
 }
 
 export async function generateCreateResult(body: CreateRequest): Promise<CreateResult> {
-  const rawResult = await requestGigaChatJson(buildCreatePrompt(body));
+  const draft = await requestGigaChatJson(buildCreatePrompt(body));
+  const rawResult = await requestGigaChatJson(buildCreateReviewPrompt(body, draft));
   const productName = normalizeString(rawResult.productName) || "Товар";
 
   return {
@@ -179,6 +181,7 @@ function buildAuditPrompt(body: AuditRequest) {
     "descriptionLead — 2 конкретных предложения. descriptionBullets — 5–7 коротких выгод в формате «свойство → польза».",
     "Создай ровно 5 слайдов инфографики. На каждом: роль слайда, заголовок до 6 слов, подзаголовок до 12 слов, короткий бейдж и конкретная композиция для дизайнера.",
     "Перед ответом проверь: можно ли заменить название товара на любое другое без потери смысла? Если да — перепиши конкретнее.",
+    "Критическое правило: если характеристика перечислена в missingFacts, запрещено утверждать её наличие или отсутствие в любом другом поле, включая infographicSlides.",
     "Ответь строго JSON без markdown и текста вне JSON.",
     "Схема JSON:",
     '{"productName":"...","score":68,"verdict":"...","seoTitle":"...","descriptionLead":"...","descriptionBullets":["..."],"keywords":["..."],"infographicSlides":[{"role":"Обложка","headline":"...","subheadline":"...","badge":"...","visualDirection":"..."}],"problems":["..."],"priorityActions":["..."],"missingFacts":["..."]}',
@@ -207,6 +210,7 @@ function buildCreatePrompt(body: CreateRequest) {
     "Для каждого слайда дай headline до 6 слов, subheadline до 12 слов, badge до 3 слов и visualDirection с конкретной композицией, фоном, акцентом и расположением товара.",
     "objections — короткие готовые ответы на реальные сомнения. publicationChecklist — только действия, без которых карточку опасно публиковать.",
     "Перед ответом проверь, что текст нельзя без изменений применить к другому товару.",
+    "Критическое правило: если характеристика перечислена в missingFacts, запрещено утверждать её наличие или отсутствие в любом другом поле, включая objections и infographicSlides.",
     "Ответь строго JSON без markdown и текста вне JSON.",
     "Схема JSON:",
     '{"productName":"...","positioning":"...","marketplaceFit":"...","seoTitle":"...","descriptionLead":"...","descriptionBullets":["..."],"keywords":["..."],"longTailKeywords":["..."],"infographicSlides":[{"role":"Обложка","headline":"...","subheadline":"...","badge":"...","visualDirection":"..."}],"objections":["..."],"missingFacts":["..."],"publicationChecklist":["..."]}',
@@ -217,6 +221,44 @@ function buildCreatePrompt(body: CreateRequest) {
     `Подтверждённые преимущества: ${limitText(body.benefits, 5000) || "не указаны"}`,
     `Аудитория: ${limitText(body.audience, 1000) || "не указана"}`,
     `Отзывы, сомнения и вопросы: ${limitText(body.questions, 8000) || "не указаны"}`,
+  ].join("\n");
+}
+
+function buildAuditReviewPrompt(body: AuditRequest, draft: unknown) {
+  return [
+    "Ты выпускающий редактор CardFix. Проведи строгий фактчекинг черновика карточки и верни исправленный JSON той же схемы.",
+    "Проверяй каждое утверждение по исходным данным. Удали или перепиши всё, что нельзя доказать входным текстом.",
+    "Особенно запрещено выдумывать: размеры и объём, сертификаты, безопасность для здоровья, BPA free, СВЧ, духовку, морозилку, температуру, гарантию, материал, страну, срок службы.",
+    "Если факт есть в missingFacts, он не может одновременно быть заявлен как истина или ложь в seoTitle, описании, keywords, objections или слайдах.",
+    "Не называй складывающийся друг в друга товар складным. Не добавляй слова «оптом», «официальный», «оригинал», если пользователь этого не писал.",
+    "Сохрани конкретику и пять слайдов, но замени недоказанные тезисы на подтверждённые выгоды.",
+    "Ответь только исправленным JSON без markdown.",
+    "",
+    `Исходная карточка: ${limitText(body.description, 5000)}`,
+    `Отзывы и вопросы: ${limitText(body.reviews, 8000) || "не указаны"}`,
+    `Цель: ${body.goal?.trim() || "увеличить понятность и конверсию"}`,
+    `Черновик: ${JSON.stringify(draft)}`,
+  ].join("\n");
+}
+
+function buildCreateReviewPrompt(body: CreateRequest, draft: unknown) {
+  return [
+    "Ты выпускающий редактор CardFix. Проведи строгий фактчекинг черновика и верни исправленный JSON той же схемы.",
+    "Проверяй каждое утверждение по исходному брифу. Разрешены только факты из брифа и прямые бытовые выгоды, которые логически следуют из них.",
+    "Удали клише и всё, что нельзя доказать. Особенно запрещено выдумывать: размеры и объём, сертификаты, безопасность для здоровья, BPA free, СВЧ, духовку, морозилку, температуру, гарантию, материал, страну, срок службы.",
+    "Если факт есть в missingFacts, он не может одновременно быть заявлен как истина или ложь в seoTitle, описании, keywords, objections или слайдах.",
+    "Не называй складывающийся друг в друга товар складным. Не добавляй запросы «оптом», «официальный», «оригинал», если этого нет во входных данных.",
+    "objections должны честно говорить «нужно уточнить», если ответа нет. visualDirection не должна показывать конкретные размеры, сертификаты или маркировки, которых нет в брифе.",
+    "Сохрани сильную продающую подачу и ровно пять слайдов, но строй её на подтверждённых свойствах.",
+    "Ответь только исправленным JSON без markdown.",
+    "",
+    `Маркетплейс: ${body.marketplace}`,
+    `Категория: ${limitText(body.category, 500)}`,
+    `Товар: ${limitText(body.productDescription, 5000)}`,
+    `Подтверждённые преимущества: ${limitText(body.benefits, 5000) || "не указаны"}`,
+    `Аудитория: ${limitText(body.audience, 1000) || "не указана"}`,
+    `Отзывы, сомнения и вопросы: ${limitText(body.questions, 8000) || "не указаны"}`,
+    `Черновик: ${JSON.stringify(draft)}`,
   ].join("\n");
 }
 
