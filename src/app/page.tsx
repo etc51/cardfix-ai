@@ -34,8 +34,8 @@ export default function Home() {
             </div>
             <div className="scan-line" />
           </div>
-          <div className="score-sticker"><strong>87</strong><span>/100<br />готово</span></div>
-          <div className="showcase-note">ясно · конкретно · заметно</div>
+          <div className="score-sticker ai-sticker"><strong>AI</strong><span>анализ<br />смысла</span></div>
+          <div className="showcase-note">GigaChat · не шаблонный скрипт</div>
         </div>
       </section>
       <section id="tool" className="tool-section">

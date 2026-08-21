@@ -10,7 +10,7 @@ import {
 import { getSafeGigaChatError } from "@/lib/gigachat-client";
 
 const fallbackError =
-  "AI-сервис временно недоступен. Попробуйте повторить запрос позже или оставьте контакт для полного отчета.";
+  "GigaChat временно не ответил. Попробуйте повторить запрос через минуту.";
 
 export const runtime = "nodejs";
 
@@ -36,7 +36,14 @@ export async function POST(request: Request) {
         ? await generateCreateResult(body as CreateRequest)
         : await generateAuditResult(body as AuditRequest);
 
-    return NextResponse.json({ result });
+    return NextResponse.json({
+      result,
+      meta: {
+        generatedAt: new Date().toISOString(),
+        model: process.env.GIGACHAT_MODEL || "GigaChat-Max",
+        provider: "GigaChat",
+      },
+    });
   } catch (error) {
     const safeError = getSafeGigaChatError(error);
     console.error("GigaChat audit request failed:", safeError.type, safeError.code || "");

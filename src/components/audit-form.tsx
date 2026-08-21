@@ -28,7 +28,8 @@ type CreateResult = {
   improvementPlan: string[];
 };
 
-type AuditResponse = { result: AuditResult | CreateResult };
+type AuditMeta = { generatedAt: string; model: string; provider: string };
+type AuditResponse = { meta: AuditMeta; result: AuditResult | CreateResult };
 
 declare global {
   interface Window {
@@ -81,6 +82,7 @@ export function AuditForm() {
   const [auditForm, setAuditForm] = useState(initialAuditForm);
   const [createForm, setCreateForm] = useState(initialCreateForm);
   const [result, setResult] = useState<AuditResult | CreateResult | null>(null);
+  const [resultMeta, setResultMeta] = useState<AuditMeta | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [copiedLabel, setCopiedLabel] = useState("");
@@ -89,6 +91,7 @@ export function AuditForm() {
 
   function switchMode(nextMode: AuditMode) {
     setResult(null);
+    setResultMeta(null);
     setError("");
     setCopiedLabel("");
     router.replace(`/?mode=${nextMode}`, { scroll: false });
@@ -111,12 +114,14 @@ export function AuditForm() {
       const data = (await response.json()) as AuditResponse & { error?: string };
       if (!response.ok) throw new Error(data.error || "Не удалось получить результат");
       setResult(data.result);
+      setResultMeta(data.meta);
       reachYandexGoal("audit_result");
       window.setTimeout(() => {
         document.getElementById("cardfix-result")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 80);
     } catch (requestError) {
       setResult(null);
+      setResultMeta(null);
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -174,11 +179,11 @@ export function AuditForm() {
 
         <section id="cardfix-result" className="result-panel" aria-live="polite">
           <div className="panel-heading result-heading">
-            <div><p className="eyebrow">Готовый материал</p><h2>{result ? "Результат" : "Что вы получите"}</h2></div>
+            <div><p className="eyebrow">{resultMeta ? `${resultMeta.provider} · ${resultMeta.model}` : "AI-результат"}</p><h2>{result ? "Результат модели" : "Что вы получите"}</h2></div>
             {result ? <button type="button" className="copy-all-button" onClick={() => copyText(resultText, "all")}>{copiedLabel === "all" ? "Скопировано" : "Копировать всё"}</button> : null}
           </div>
           {isLoading ? <LoadingState mode={mode} /> : result ? (
-            result.mode === "audit" ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} /> : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} />
+            <><AiReceipt meta={resultMeta} />{result.mode === "audit" ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} /> : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} />}</>
           ) : <EmptyResult mode={mode} />}
         </section>
       </div>
@@ -220,11 +225,16 @@ function MarketplaceField({ value, onChange }: { value: Marketplace; onChange: (
 function EmptyResult({ mode }: { mode: AuditMode }) {
   const auditItems = [["Оценка 0–100", "Поймёте текущее качество карточки"], ["Ошибки и барьеры", "Что мешает показам и продажам"], ["Новый заголовок", "Готовый SEO-вариант для карточки"], ["План исправлений", "Что менять первым и почему"]];
   const createItems = [["SEO-заголовок", "Готовый вариант под маркетплейс"], ["Описание товара", "Структурированный продающий текст"], ["Ключевые фразы", "Пять поисковых формулировок"], ["Идеи инфографики", "Содержание для будущих слайдов"]];
-  return <div className="empty-result"><div className="result-preview-label"><span className="pulse-dot" />Ожидаем данные</div><div className="result-map">{(mode === "audit" ? auditItems : createItems).map(([title, text], index) => <div className="result-map-item" key={title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{title}</strong><p>{text}</p></div></div>)}</div><div className="free-callout"><strong>Весь результат бесплатный</strong><span>Без скрытого тарифа и формы оплаты</span></div></div>;
+  return <div className="empty-result"><div className="result-preview-label"><span className="pulse-dot" />GigaChat готов к анализу</div><div className="ai-explainer"><strong>Это не набор готовых фраз</strong><p>Модель прочитает именно ваши данные, свяжет характеристики с выгодами и соберёт новый ответ для конкретного товара.</p></div><div className="result-map">{(mode === "audit" ? auditItems : createItems).map(([title, text], index) => <div className="result-map-item" key={title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{title}</strong><p>{text}</p></div></div>)}</div><div className="free-callout"><strong>Весь AI-результат бесплатный</strong><span>Без скрытого тарифа и формы оплаты</span></div></div>;
 }
 
 function LoadingState({ mode }: { mode: AuditMode }) {
-  return <div className="loading-state" role="status"><div className="loader-orbit" aria-hidden="true"><span /></div><h3>{mode === "audit" ? "Проверяем карточку" : "Готовим материалы"}</h3><p>Анализируем данные и собираем результат. Обычно это занимает меньше минуты.</p><div className="loading-lines"><span /><span /><span /></div></div>;
+  return <div className="loading-state" role="status"><div className="loader-orbit" aria-hidden="true"><span /></div><p className="ai-live-label"><i /> GigaChat работает</p><h3>{mode === "audit" ? "Модель читает карточку" : "Модель создаёт материалы"}</h3><p>Это не локальный шаблон: данные отправлены AI-модели для смыслового анализа.</p><ol className="ai-steps"><li className="done"><span>✓</span>Контекст товара передан</li><li className="active"><span>AI</span>Анализируем смысл и выгоды</li><li><span>03</span>Собираем структурированный ответ</li></ol></div>;
+}
+
+function AiReceipt({ meta }: { meta: AuditMeta | null }) {
+  if (!meta) return null;
+  return <div className="ai-receipt"><span className="ai-receipt-mark">AI</span><div><strong>Ответ создан моделью {meta.model}</strong><p>Уникальная генерация по введённым данным · {new Date(meta.generatedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</p></div></div>;
 }
 
 function AuditResultView({ result, copiedLabel, onCopy }: { result: AuditResult; copiedLabel: string; onCopy: (text: string, label: string) => void }) {
