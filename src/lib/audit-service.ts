@@ -78,7 +78,7 @@ export function validateAuditPayload(body: AuditApiRequest) {
 
 export async function generateAuditResult(body: AuditRequest): Promise<AuditResult> {
   const draft = await requestGigaChatJson(buildAuditPrompt(body));
-  const rawResult = await requestGigaChatJson(buildAuditReviewPrompt(body, draft));
+  const rawResult = await reviewOrUseDraft(buildAuditReviewPrompt(body, draft), draft);
   const productName = normalizeString(rawResult.productName) || "Товар";
   const result: AuditResult = {
     mode: "audit",
@@ -102,7 +102,7 @@ export async function generateAuditResult(body: AuditRequest): Promise<AuditResu
 
 export async function generateCreateResult(body: CreateRequest): Promise<CreateResult> {
   const draft = await requestGigaChatJson(buildCreatePrompt(body));
-  const rawResult = await requestGigaChatJson(buildCreateReviewPrompt(body, draft));
+  const rawResult = await reviewOrUseDraft(buildCreateReviewPrompt(body, draft), draft);
   const productName = normalizeString(rawResult.productName) || "Товар";
   const result: CreateResult = {
     mode: "create",
@@ -273,6 +273,14 @@ function getMarketplaceRule(marketplace: string | undefined) {
     return "Наименование до 60 символов, коротко отвечает на вопрос «что на фото»; без бренда, оценочных слов, повторов и спецсимволов. Поисковые слова распределяй естественно между наименованием, описанием и характеристиками; не делай перечень SEO-тегов в описании.";
   }
   return "Для Ozon ставь тип товара и ключевой признак в начало, сохраняй естественную читаемость, не повторяй синонимы ради SEO и отделяй продающий текст от характеристик.";
+}
+
+async function reviewOrUseDraft(prompt: string, draft: Record<string, unknown>) {
+  try {
+    return await requestGigaChatJson(prompt);
+  } catch {
+    return draft;
+  }
 }
 
 function normalizeScore(value: unknown) {
