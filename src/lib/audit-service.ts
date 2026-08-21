@@ -311,12 +311,13 @@ function normalizeSlides(value: unknown): InfographicSlide[] {
 }
 
 const riskyClaimRules = [
-  { source: /размер|габарит|объ[её]м|литр|\bмл\b|\bсм\b/i, claim: /размер|габарит|объ[её]м|литр|\bмл\b|\bсм\b/i },
+  { source: /размер|габарит|объ[её]м|высот|ширин|длин|диаметр|глубин|литр|\bмл\b|\bсм\b/i, claim: /размер|габарит|объ[её]м|высот|ширин|длин|диаметр|глубин|литр|\bмл\b|\bсм\b/i },
   { source: /свч|микроволн/i, claim: /свч|микроволн/i },
   { source: /\bbpa\b/i, claim: /\bbpa\b/i },
   { source: /сертифик|декларац/i, claim: /сертифик|декларац/i },
   { source: /безопас|для здоровья/i, claim: /безопас|для здоровья/i },
-  { source: /долговеч|срок службы|износ/i, claim: /долговеч|срок службы|износ/i },
+  { source: /долговеч|срок службы|износ|устойчив.*повреж|длительн.*примен/i, claim: /долговеч|срок службы|износ|устойчив.*повреж|длительн.*примен/i },
+  { source: /свеж/i, claim: /свеж/i },
   { source: /морозил|заморажив/i, claim: /морозил|заморажив/i },
   { source: /духов|запекан/i, claim: /духов|запекан/i },
   { source: /температур|градус/i, claim: /температур|градус/i },
@@ -379,7 +380,7 @@ function applyFactFirewall<T extends AuditResult | CreateResult>(result: T, sour
     longTailKeywords: result.longTailKeywords
       .map((item) => sanitizeClaimText(item, source))
       .filter((item) => item && !/\bоптом\b|\bскладн(?:ой|ая|ые|ую|ого|ых)\b/i.test(item)),
-    objections: uniqueStrings([...checkedObjections, ...missingAnswers]).slice(0, 6),
+    objections: (missingAnswers.length ? uniqueStrings(missingAnswers) : uniqueStrings(checkedObjections)).slice(0, 6),
     publicationChecklist: result.publicationChecklist
       .map((item) => sanitizeClaimText(item, source))
       .filter(Boolean),
@@ -416,6 +417,7 @@ function sanitizeClaimText(value: string, source: string) {
   }
   text = text
     .replace(/качественн\w*\s+пластик/gi, "пластик")
+    .replace(/\bидеальн\w*\b/gi, "подходит")
     .replace(/сохран(?:ить|яют|яет)\s+свежесть\s+продуктов\s+надолго/gi, "хранить продукты под плотной крышкой")
     .replace(/\s+надолго\b/gi, "")
     .replace(/\s{2,}/g, " ")
