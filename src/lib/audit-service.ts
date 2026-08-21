@@ -80,8 +80,7 @@ export async function generateAuditResult(body: AuditRequest): Promise<AuditResu
   const draft = await requestGigaChatJson(buildAuditPrompt(body));
   const rawResult = await requestGigaChatJson(buildAuditReviewPrompt(body, draft));
   const productName = normalizeString(rawResult.productName) || "Товар";
-
-  return {
+  const result: AuditResult = {
     mode: "audit",
     productName,
     score: normalizeScore(rawResult.score),
@@ -93,16 +92,19 @@ export async function generateAuditResult(body: AuditRequest): Promise<AuditResu
     infographicSlides: normalizeSlides(rawResult.infographicSlides),
     problems: normalizeStringArray(rawResult.problems, 5),
     priorityActions: normalizeStringArray(rawResult.priorityActions, 5),
-    missingFacts: normalizeStringArray(rawResult.missingFacts, 5),
+    missingFacts: uniqueStrings([
+      ...normalizeStringArray(draft.missingFacts, 5),
+      ...normalizeStringArray(rawResult.missingFacts, 5),
+    ]),
   };
+  return applyFactFirewall(result, getAuditSource(body));
 }
 
 export async function generateCreateResult(body: CreateRequest): Promise<CreateResult> {
   const draft = await requestGigaChatJson(buildCreatePrompt(body));
   const rawResult = await requestGigaChatJson(buildCreateReviewPrompt(body, draft));
   const productName = normalizeString(rawResult.productName) || "Товар";
-
-  return {
+  const result: CreateResult = {
     mode: "create",
     productName,
     positioning: normalizeString(rawResult.positioning),
@@ -114,9 +116,13 @@ export async function generateCreateResult(body: CreateRequest): Promise<CreateR
     longTailKeywords: normalizeStringArray(rawResult.longTailKeywords, 6),
     infographicSlides: normalizeSlides(rawResult.infographicSlides),
     objections: normalizeStringArray(rawResult.objections, 4),
-    missingFacts: normalizeStringArray(rawResult.missingFacts, 5),
+    missingFacts: uniqueStrings([
+      ...normalizeStringArray(draft.missingFacts, 5),
+      ...normalizeStringArray(rawResult.missingFacts, 5),
+    ]),
     publicationChecklist: normalizeStringArray(rawResult.publicationChecklist, 5),
   };
+  return applyFactFirewall(result, getCreateSource(body));
 }
 
 export function isValidAuditResult(result: unknown): result is AuditResult {
@@ -302,6 +308,131 @@ function normalizeSlides(value: unknown): InfographicSlide[] {
     })
     .filter((slide) => slide.headline && slide.subheadline)
     .slice(0, 5);
+}
+
+const riskyClaimRules = [
+  { source: /размер|габарит|объ[её]м|литр|\bмл\b|\bсм\b/i, claim: /размер|габарит|объ[её]м|литр|\bмл\b|\bсм\b/i },
+  { source: /свч|микроволн/i, claim: /свч|микроволн/i },
+  { source: /\bbpa\b/i, claim: /\bbpa\b/i },
+  { source: /сертифик|декларац/i, claim: /сертифик|декларац/i },
+  { source: /безопас|для здоровья/i, claim: /безопас|для здоровья/i },
+  { source: /долговеч|срок службы|износ/i, claim: /долговеч|срок службы|износ/i },
+  { source: /морозил|заморажив/i, claim: /морозил|заморажив/i },
+  { source: /духов|запекан/i, claim: /духов|запекан/i },
+  { source: /температур|градус/i, claim: /температур|градус/i },
+  { source: /гарант/i, claim: /гарант/i },
+];
+
+function getAuditSource(body: AuditRequest) {
+  return body.description || "";
+}
+
+function getCreateSource(body: CreateRequest) {
+  return [body.category, body.productDescription, body.benefits, body.audience]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function applyFactFirewall<T extends AuditResult | CreateResult>(result: T, source: string): T {
+  const descriptionLead = sanitizeClaimText(result.descriptionLead, source) || result.productName;
+  const descriptionBullets = result.descriptionBullets
+    .map((item) => sanitizeClaimText(item, source))
+    .filter(Boolean);
+  const keywords = result.keywords
+    .map((item) => sanitizeClaimText(item, source))
+    .filter((item) => item && !/\bоптом\b|\bскладн(?:ой|ая|ые|ую|ого|ых)\b/i.test(item));
+  const infographicSlides = sanitizeInfographicSlides(
+    result.infographicSlides,
+    source,
+    result.productName,
+    descriptionLead,
+    descriptionBullets,
+  );
+
+  const common = {
+    ...result,
+    seoTitle: sanitizeClaimText(result.seoTitle, source) || result.productName,
+    descriptionLead,
+    descriptionBullets,
+    keywords,
+    infographicSlides,
+  };
+
+  if (result.mode === "audit") {
+    return {
+      ...common,
+      verdict: sanitizeClaimText(result.verdict, source) || "Карточке не хватает подтверждённых данных.",
+      problems: result.problems.map((item) => sanitizeClaimText(item, source)).filter(Boolean),
+      priorityActions: result.priorityActions.map((item) => sanitizeClaimText(item, source)).filter(Boolean),
+    } as T;
+  }
+
+  const checkedObjections = result.objections
+    .map((item) => sanitizeClaimText(item, source))
+    .filter((item) => item && item.length > 12);
+  const missingAnswers = result.missingFacts.map((item) => `${item} — нужно уточнить и указать в характеристиках.`);
+
+  return {
+    ...common,
+    positioning: sanitizeClaimText(result.positioning, source) || descriptionLead,
+    marketplaceFit: sanitizeClaimText(result.marketplaceFit, source),
+    longTailKeywords: result.longTailKeywords
+      .map((item) => sanitizeClaimText(item, source))
+      .filter((item) => item && !/\bоптом\b|\bскладн(?:ой|ая|ые|ую|ого|ых)\b/i.test(item)),
+    objections: uniqueStrings([...checkedObjections, ...missingAnswers]).slice(0, 6),
+    publicationChecklist: result.publicationChecklist
+      .map((item) => sanitizeClaimText(item, source))
+      .filter(Boolean),
+  } as T;
+}
+
+function sanitizeInfographicSlides(
+  slides: InfographicSlide[],
+  source: string,
+  productName: string,
+  descriptionLead: string,
+  safeBullets: string[],
+) {
+  return slides.map((slide, index) => ({
+    role: sanitizeClaimText(slide.role, source) || `Слайд ${index + 1}`,
+    headline: sanitizeClaimText(slide.headline, source) || productName,
+    subheadline:
+      sanitizeClaimText(slide.subheadline, source) ||
+      safeBullets[index % Math.max(1, safeBullets.length)] ||
+      descriptionLead,
+    badge: sanitizeClaimText(slide.badge, source) || "Факт товара",
+    visualDirection:
+      sanitizeClaimText(slide.visualDirection, source) ||
+      "Товар крупным планом на чистом фоне; рядом один подтверждённый факт без неподтверждённых значков.",
+  }));
+}
+
+function sanitizeClaimText(value: string, source: string) {
+  let text = normalizeString(value);
+  if (!text) return "";
+
+  if (/складываются друг в друга/i.test(source)) {
+    text = text.replace(/складывающ\w*\s+конструкц\w*/gi, "складываются друг в друга");
+  }
+  text = text
+    .replace(/качественн\w*\s+пластик/gi, "пластик")
+    .replace(/сохран(?:ить|яют|яет)\s+свежесть\s+продуктов\s+надолго/gi, "хранить продукты под плотной крышкой")
+    .replace(/\s+надолго\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const safeSentences = sentences.filter((sentence) => !hasUnsupportedClaim(sentence, source));
+  return safeSentences.join(" ").trim();
+}
+
+function hasUnsupportedClaim(text: string, source: string) {
+  const asksToClarify = /уточн|не указан|неизвест|нет данных|добавить|проверить|указать|вопрос/i.test(text);
+  return riskyClaimRules.some((rule) => !rule.source.test(source) && rule.claim.test(text) && !asksToClarify);
+}
+
+function uniqueStrings(items: string[]) {
+  return Array.from(new Set(items.map((item) => item.trim()).filter(Boolean)));
 }
 
 function limitText(value: string | undefined, maxLength: number) {
