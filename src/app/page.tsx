@@ -1,6 +1,14 @@
 import { Suspense } from "react";
 import Image from "next/image";
+import type { Metadata } from "next";
 import { AuditForm } from "@/components/audit-form";
+
+export const metadata: Metadata = {
+  title: "Создание карточек для Ozon и Wildberries с помощью AI",
+  description:
+    "Создайте SEO-заголовок, продающее описание и пять фотореалистичных слайдов для карточки Ozon или Wildberries бесплатно.",
+  alternates: { canonical: "/" },
+};
 
 export default function Home() {
   return (

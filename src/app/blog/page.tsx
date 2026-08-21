@@ -1,4 +1,12 @@
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Блог о карточках Ozon и Wildberries",
+  description:
+    "Практические материалы для продавцов: SEO карточек, инфографика, описания, отзывы и повышение конверсии на Ozon и Wildberries.",
+  alternates: { canonical: "/blog" },
+};
 
 const sections = [
   "Аудит карточек",
