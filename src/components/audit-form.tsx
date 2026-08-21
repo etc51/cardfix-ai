@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 type Marketplace = "Ozon" | "Wildberries";
@@ -345,11 +345,86 @@ function KeywordSection({ keywords, longTail = [] }: { keywords: string[]; longT
 }
 
 function InfographicGallery({ slides, productName, productImage }: { slides: InfographicSlide[]; productName: string; productImage: string }) {
-  return <section className="infographic-section"><div className="section-cap section-cap-row"><div><span>ИНФОГРАФИКА</span><h3>Лента из {slides.length || 5} слайдов</h3></div><small>900 × 1200 PNG</small></div>{slides.length ? <div className="slide-deck">{slides.map((slide, index) => <figure className={`market-slide slide-theme-${index + 1}`} key={`${slide.headline}-${index}`}><div className="slide-role">{String(index + 1).padStart(2, "0")} · {slide.role}</div><div className="slide-badge">{slide.badge}</div><div className="slide-copy"><strong>{slide.headline}</strong><p>{slide.subheadline}</p></div><ProductVisual productImage={productImage} productName={productName} /><div className="slide-art-direction"><b>Макет</b><span>{slide.visualDirection}</span></div><figcaption><button type="button" onClick={() => downloadSlidePng(slide, index, productName, productImage)}>Скачать PNG ↧</button></figcaption></figure>)}</div> : <p className="empty-section-note">Модель не вернула слайды. Запустите генерацию ещё раз.</p>}</section>;
-}
+  const [renderVersion, setRenderVersion] = useState(0);
+  const [renderedSlides, setRenderedSlides] = useState<(string | null)[]>([]);
+  const [renderStatuses, setRenderStatuses] = useState<Array<"idle" | "generating" | "ready" | "error">>([]);
+  const imageUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const controller = new AbortController();
+    imageUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    imageUrls.current.clear();
+    setRenderedSlides(slides.map(() => null));
+    setRenderStatuses(slides.map(() => "idle"));
 
-function ProductVisual({ productImage, productName }: { productImage: string; productName: string }) {
-  return <div className="slide-product">{productImage ? <img src={productImage} alt={productName} /> : <div className="slide-product-placeholder"><span>{getInitials(productName)}</span><small>добавьте фото</small></div>}</div>;
+    let cursor = 0;
+    async function worker() {
+      while (cursor < slides.length && !controller.signal.aborted) {
+        const index = cursor++;
+        setRenderStatuses((current) => replaceAt(current, index, "generating"));
+        try {
+          const url = await fetchRenderedSlide(slides[index], index, productName, Boolean(productImage), controller.signal);
+          if (controller.signal.aborted) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+          imageUrls.current.add(url);
+          setRenderedSlides((current) => replaceAt(current, index, url));
+          setRenderStatuses((current) => replaceAt(current, index, "ready"));
+        } catch {
+          if (!controller.signal.aborted) setRenderStatuses((current) => replaceAt(current, index, "error"));
+        }
+      }
+    }
+
+    void Promise.all([worker(), worker()]);
+    return () => controller.abort();
+  }, [productImage, productName, renderVersion, slides]);
+
+  useEffect(() => () => {
+    imageUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    imageUrls.current.clear();
+  }, []);
+
+  async function retrySlide(index: number) {
+    setRenderStatuses((current) => replaceAt(current, index, "generating"));
+    try {
+      const url = await fetchRenderedSlide(slides[index], index, productName, Boolean(productImage));
+      const previous = renderedSlides[index];
+      if (previous) {
+        URL.revokeObjectURL(previous);
+        imageUrls.current.delete(previous);
+      }
+      imageUrls.current.add(url);
+      setRenderedSlides((current) => replaceAt(current, index, url));
+      setRenderStatuses((current) => replaceAt(current, index, "ready"));
+    } catch {
+      setRenderStatuses((current) => replaceAt(current, index, "error"));
+    }
+  }
+
+  const readyCount = renderStatuses.filter((status) => status === "ready").length;
+  const errorCount = renderStatuses.filter((status) => status === "error").length;
+  const isGenerating = renderStatuses.some((status) => status === "generating" || status === "idle");
+
+  return <section className="infographic-section photo-infographic-section">
+    <div className="section-cap section-cap-row"><div><span>AI-ФОТОСЪЁМКА</span><h3>Фотореалистичная лента · {readyCount}/{slides.length || 5}</h3></div><button type="button" className="rerender-slides" disabled={isGenerating} onClick={() => setRenderVersion((value) => value + 1)}>{isGenerating ? "Создаём…" : "Переснять все"}</button></div>
+    <div className="photo-render-status"><i className={isGenerating ? "active" : ""} /><span>{isGenerating ? "GigaChat создаёт сцены. Можно продолжать читать — слайды появятся сами." : errorCount ? `${errorCount} слайд(а) нужно повторить.` : "Фотослайды готовы к скачиванию."}</span><small>900 × 1200 PNG</small></div>
+    {slides.length ? <div className="slide-deck">{slides.map((slide, index) => {
+      const backgroundImage = renderedSlides[index];
+      const status = renderStatuses[index] || "idle";
+      return <figure className={`market-slide photo-market-slide photo-layout-${(index % 5) + 1}`} key={`${slide.headline}-${index}`}>
+        {backgroundImage ? <img className="photo-slide-background" src={backgroundImage} alt="" /> : <div className="photo-slide-loading"><span /><b>{status === "error" ? "Сцена не создалась" : "AI строит свет и окружение"}</b></div>}
+        <div className="photo-slide-shade" />
+        <div className="slide-role">{String(index + 1).padStart(2, "0")} · {slide.role}</div>
+        <div className="slide-badge">{slide.badge}</div>
+        <div className="slide-copy"><strong>{slide.headline}</strong><p>{slide.subheadline}</p></div>
+        {backgroundImage && productImage ? <div className="exact-product"><img src={productImage} alt={productName} /></div> : null}
+        <div className="photo-slide-proof"><b>CF / AI STUDIO</b><span>{productImage ? "AI-сцена + ваше фото" : "AI-визуализация · проверьте товар"}</span></div>
+        <figcaption>{status === "error" ? <button type="button" onClick={() => retrySlide(index)}>Повторить генерацию ↻</button> : <button type="button" disabled={!backgroundImage} onClick={() => backgroundImage && downloadSlidePng(slide, index, productName, backgroundImage, productImage)}>{backgroundImage ? "Скачать готовый PNG ↧" : "Создаём фотослайд…"}</button>}</figcaption>
+      </figure>;
+    })}</div> : <p className="empty-section-note">Модель не вернула слайды. Запустите генерацию ещё раз.</p>}
+    <p className="photo-truth-note">Точные тексты накладываются отдельно и не искажаются нейросетью. Если фото товара не добавлено, изображение является визуальной концепцией и требует проверки перед публикацией.</p>
+  </section>;
 }
 
 function NumberedSection({ title, items, tone = "default" }: { title: string; items: string[]; tone?: "default" | "danger" | "priority" }) {
@@ -367,73 +442,60 @@ function Checklist({ items }: { items: string[] }) {
   return <section className="publish-checklist"><div className="section-cap"><span>ФИНИШ</span><h3>Перед публикацией</h3></div><ul>{items.map((item) => <li key={item}><span>□</span>{item}</li>)}</ul></section>;
 }
 
-async function downloadSlidePng(slide: InfographicSlide, index: number, productName: string, productImage: string) {
+async function downloadSlidePng(slide: InfographicSlide, index: number, productName: string, backgroundImage: string, productImage: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 900;
   canvas.height = 1200;
   const context = canvas.getContext("2d");
   if (!context) return;
 
-  const palettes = [
-    { background: "#F4F0FF", ink: "#17142B", accent: "#7057FF", shape: "#FFBF47" },
-    { background: "#DDF7EE", ink: "#10261F", accent: "#007A5A", shape: "#FF6B4A" },
-    { background: "#FFF0DA", ink: "#2D1A0A", accent: "#E74F2E", shape: "#315BFF" },
-    { background: "#E8F1FF", ink: "#101A32", accent: "#2855D9", shape: "#D8FF57" },
-    { background: "#FFE8F1", ink: "#301322", accent: "#C92D6B", shape: "#7A5CFF" },
-  ];
-  const palette = palettes[index % palettes.length];
-  context.fillStyle = palette.background;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = palette.shape;
-  context.beginPath();
-  context.arc(735, 590, 245, 0, Math.PI * 2);
-  context.fill();
-  context.fillStyle = palette.accent;
-  context.fillRect(0, 0, 900, 18);
-
-  context.fillStyle = palette.ink;
-  context.font = "700 24px Arial";
-  context.fillText(`${String(index + 1).padStart(2, "0")} · ${slide.role.toUpperCase()}`, 64, 82);
-
-  context.fillStyle = palette.accent;
-  roundRect(context, 64, 112, Math.max(160, slide.badge.length * 18 + 48), 54, 27);
-  context.fill();
-  context.fillStyle = "#FFFFFF";
-  context.font = "700 22px Arial";
-  context.fillText(slide.badge.toUpperCase(), 88, 148);
+  const scene = await loadImage(backgroundImage);
+  drawImageCover(context, scene, 0, 0, 900, 1200);
+  const shade = context.createLinearGradient(0, 0, 0, 760);
+  shade.addColorStop(0, "rgba(8,10,14,.88)");
+  shade.addColorStop(.52, "rgba(8,10,14,.38)");
+  shade.addColorStop(1, "rgba(8,10,14,0)");
+  context.fillStyle = shade;
+  context.fillRect(0, 0, 900, 820);
 
   if (productImage) {
     try {
       const image = await loadImage(productImage);
-      const scale = Math.min(470 / image.width, 500 / image.height);
+      const scale = Math.min(510 / image.width, 560 / image.height);
       const width = image.width * scale;
       const height = image.height * scale;
+      const x = 900 - width - 45;
+      const y = 1200 - height - 95;
       context.save();
-      context.shadowColor = "rgba(20,20,40,.24)";
-      context.shadowBlur = 36;
-      context.drawImage(image, 900 - width - 56, 360, width, height);
+      context.shadowColor = "rgba(0,0,0,.42)";
+      context.shadowBlur = 42;
+      context.globalCompositeOperation = "multiply";
+      context.drawImage(image, x, y, width, height);
       context.restore();
-    } catch {
-      drawProductPlaceholder(context, productName, palette.ink, palette.background);
-    }
-  } else {
-    drawProductPlaceholder(context, productName, palette.ink, palette.background);
+    } catch { /* The generated scene remains usable without the local overlay. */ }
   }
 
-  context.fillStyle = palette.ink;
-  context.font = "800 68px Arial";
-  const headlineBottom = wrapCanvasText(context, slide.headline, 64, 265, 610, 76, 3);
-  context.font = "500 32px Arial";
-  wrapCanvasText(context, slide.subheadline, 64, headlineBottom + 34, 540, 43, 3);
-
-  context.fillStyle = "rgba(255,255,255,.82)";
-  roundRect(context, 52, 965, 796, 166, 24);
+  context.fillStyle = "#FFFFFF";
+  context.font = "700 22px Arial";
+  context.fillText(`${String(index + 1).padStart(2, "0")} · ${slide.role.toUpperCase()}`, 58, 66);
+  context.fillStyle = "#C8FF43";
+  roundRect(context, 58, 94, Math.min(540, Math.max(160, slide.badge.length * 16 + 48)), 49, 24);
   context.fill();
-  context.fillStyle = palette.ink;
-  context.font = "700 20px Arial";
-  context.fillText("CARD FIX · ГОТОВЫЙ МАКЕТ", 82, 1011);
-  context.font = "500 22px Arial";
-  wrapCanvasText(context, slide.visualDirection, 82, 1055, 730, 31, 3);
+  context.fillStyle = "#11150B";
+  context.font = "800 19px Arial";
+  context.fillText(slide.badge.toUpperCase(), 82, 126);
+
+  context.fillStyle = "#FFFFFF";
+  context.font = "800 70px Arial";
+  const headlineBottom = wrapCanvasText(context, slide.headline, 58, 230, 710, 77, 3);
+  context.font = "600 30px Arial";
+  wrapCanvasText(context, slide.subheadline, 58, headlineBottom + 38, 610, 42, 3);
+  context.fillStyle = "rgba(8,10,14,.78)";
+  roundRect(context, 50, 1090, 800, 64, 18);
+  context.fill();
+  context.fillStyle = "#FFFFFF";
+  context.font = "700 17px Arial";
+  context.fillText(`CF / AI STUDIO  ·  ${productImage ? "AI-СЦЕНА + ВАШЕ ФОТО" : "AI-ВИЗУАЛИЗАЦИЯ"}`, 76, 1130);
 
   const link = document.createElement("a");
   link.download = `cardfix-slide-${index + 1}.png`;
@@ -442,29 +504,30 @@ async function downloadSlidePng(slide: InfographicSlide, index: number, productN
   reachYandexGoal("slide_png_download");
 }
 
-function drawProductPlaceholder(context: CanvasRenderingContext2D, productName: string, ink: string, background: string) {
-  context.save();
-  context.translate(610, 440);
-  context.rotate(-0.08);
-  context.fillStyle = "rgba(255,255,255,.9)";
-  context.shadowColor = "rgba(20,20,40,.2)";
-  context.shadowBlur = 30;
-  roundRect(context, 0, 0, 238, 370, 36);
-  context.fill();
-  context.shadowBlur = 0;
-  context.strokeStyle = ink;
-  context.lineWidth = 6;
-  context.stroke();
-  context.fillStyle = background;
-  roundRect(context, 29, 30, 180, 208, 28);
-  context.fill();
-  context.fillStyle = ink;
-  context.font = "800 64px Arial";
-  context.textAlign = "center";
-  context.fillText(getInitials(productName), 119, 158);
-  context.font = "700 18px Arial";
-  wrapCanvasText(context, productName, 30, 285, 178, 25, 3, "center");
-  context.restore();
+function drawImageCover(context: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, width: number, height: number) {
+  const scale = Math.max(width / image.width, height / image.height);
+  const sourceWidth = width / scale;
+  const sourceHeight = height / scale;
+  context.drawImage(image, (image.width - sourceWidth) / 2, (image.height - sourceHeight) / 2, sourceWidth, sourceHeight, x, y, width, height);
+}
+
+async function fetchRenderedSlide(slide: InfographicSlide, index: number, productName: string, hasProductImage: boolean, signal?: AbortSignal) {
+  const response = await fetch("/api/render-slide", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...slide, hasProductImage, index, productName }),
+    signal,
+  });
+  if (!response.ok) throw new Error("image generation failed");
+  const blob = await response.blob();
+  if (!blob.type.startsWith("image/")) throw new Error("invalid image response");
+  return URL.createObjectURL(blob);
+}
+
+function replaceAt<T>(items: T[], index: number, value: T) {
+  const next = [...items];
+  next[index] = value;
+  return next;
 }
 
 function roundRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
@@ -507,10 +570,6 @@ function loadImage(source: string) {
     image.onerror = reject;
     image.src = source;
   });
-}
-
-function getInitials(value: string) {
-  return value.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "CF";
 }
 
 function formatResult(result: AuditResult | CreateResult) {

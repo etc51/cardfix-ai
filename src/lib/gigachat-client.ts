@@ -23,8 +23,9 @@ export type GigaChatSafeError = {
 type GigaChatRequestOptions = {
   body?: string;
   headers?: Record<string, string>;
-  method: "POST";
-  step: "auth" | "chat";
+  method: "GET" | "POST";
+  step: "auth" | "chat" | "file";
+  timeoutMs?: number;
 };
 
 type ParsedCaCert = {
@@ -43,6 +44,7 @@ type CaCertDiagnostics = {
 
 const authUrl = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
 const chatUrl = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
+const filesUrl = "https://gigachat.devices.sberbank.ru/api/v1/files";
 const certificatePattern = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
 const tlsErrorCodes = new Set([
   "SELF_SIGNED_CERT_IN_CHAIN",
@@ -143,6 +145,56 @@ export async function requestGigaChatJson(prompt: string) {
   return parseJsonObject(content);
 }
 
+export async function requestGigaChatImage(prompt: string) {
+  const accessToken = await getGigaChatAccessToken();
+  const model = process.env.GIGACHAT_MODEL || "GigaChat-Max";
+  const data = await requestGigaChatEndpoint<{
+    choices?: Array<{ message?: { content?: unknown } }>;
+  }>(chatUrl, {
+    method: "POST",
+    step: "chat",
+    timeoutMs: 70000,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Ты арт-директор предметной рекламы. Создавай строго фотореалистичные коммерческие кадры уровня студийной фотосъёмки, без текста, букв, логотипов и водяных знаков.",
+        },
+        { role: "user", content: prompt },
+      ],
+      function_call: "auto",
+      temperature: 0.35,
+      max_tokens: 700,
+    }),
+  });
+
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") {
+    throw createGigaChatError("GIGACHAT_RESPONSE_ERROR", "GigaChat image response has no content");
+  }
+
+  const fileId = content.match(/<img[^>]+src=["']([0-9a-f-]{36})["']/i)?.[1];
+  if (!fileId) {
+    throw createGigaChatError("GIGACHAT_RESPONSE_ERROR", "GigaChat did not return an image id");
+  }
+
+  return requestGigaChatBinary(`${filesUrl}/${fileId}/content`, {
+    method: "GET",
+    step: "file",
+    timeoutMs: 35000,
+    headers: {
+      Accept: "image/jpeg",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+}
+
 export async function requestGigaChatPing(accessToken: string) {
   await requestGigaChatText(accessToken, [
     {
@@ -239,7 +291,7 @@ function requestGigaChatEndpoint<T>(url: string, options: GigaChatRequestOptions
         path: `${parsedUrl.pathname}${parsedUrl.search}`,
         port: parsedUrl.port || 443,
         protocol: parsedUrl.protocol,
-        timeout: 25000,
+        timeout: options.timeoutMs || 25000,
       },
       (response) => {
         const chunks: Buffer[] = [];
@@ -270,6 +322,54 @@ function requestGigaChatEndpoint<T>(url: string, options: GigaChatRequestOptions
       reject(classifyRequestError(error));
     });
     request.end(body);
+  });
+}
+
+function requestGigaChatBinary(url: string, options: GigaChatRequestOptions) {
+  const ca = parseGigaChatCaCert(process.env.GIGACHAT_CA_CERT);
+
+  if (!ca) {
+    return Promise.reject(
+      createGigaChatError(
+        "GIGACHAT_CA_CERT_MISSING_OR_INVALID",
+        "GIGACHAT_CA_CERT is missing or invalid",
+      ),
+    );
+  }
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const parsedUrl = new URL(url);
+    const request = httpsRequest(
+      {
+        agent: createGigaChatHttpsAgent(ca.certificates),
+        headers: options.headers,
+        hostname: parsedUrl.hostname,
+        method: options.method,
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        port: parsedUrl.port || 443,
+        protocol: parsedUrl.protocol,
+        timeout: options.timeoutMs || 25000,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("end", () => {
+          const statusCode = response.statusCode || 0;
+          const body = Buffer.concat(chunks);
+          if (statusCode < 200 || statusCode >= 300) {
+            reject(classifyHttpError(statusCode, options.step, body.toString("utf8")));
+            return;
+          }
+          resolve(body);
+        });
+      },
+    );
+
+    request.on("timeout", () => {
+      request.destroy(createGigaChatError("GIGACHAT_HTTP_ERROR", "GigaChat image request timeout"));
+    });
+    request.on("error", (error) => reject(classifyRequestError(error)));
+    request.end();
   });
 }
 
@@ -323,7 +423,7 @@ function extractCertificates(value: string) {
   return value.match(certificatePattern) || [];
 }
 
-function classifyHttpError(statusCode: number, step: "auth" | "chat", responseBody: string) {
+function classifyHttpError(statusCode: number, step: "auth" | "chat" | "file", responseBody: string) {
   const body = responseBody.slice(0, 500).toLowerCase();
 
   if (step === "auth" || statusCode === 401 || statusCode === 403) {
