@@ -171,9 +171,9 @@ export default function RootLayout({
               <span>CardFix <b>AI</b></span>
             </Link>
             <div className="header-actions">
-              <span className="free-status"><i /> Бесплатная AI-студия</span>
+              <span className="free-status"><i /> Сервис работает</span>
               <Link href="/blog" className="header-blog-link">Блог</Link>
-              <Link href="/?mode=create#tool" className="header-cta">Собрать карточку <span>↘</span></Link>
+              <Link href="/?mode=create#tool" className="header-cta">Создать карточку <span>→</span></Link>
             </div>
           </div>
         </header>

@@ -36,26 +36,34 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData).replace(/</g, "\\u003c") }} />
       <section className="intro">
         <div className="intro-copy">
-          <p className="eyebrow"><span /> Контент-студия для Ozon и Wildberries</p>
-          <h1>Не «идеи».<br /><em>Готовая карточка.</em></h1>
+          <p className="eyebrow">AI-инструмент для Ozon и Wildberries</p>
+          <h1>Карточка товара, <em>готовая к публикации.</em></h1>
           <p className="intro-lead">
-            SEO-заголовок, продающий текст и пять фотореалистичных AI-слайдов из одного брифа.
-            Добавьте фото товара — скачайте готовую ленту в PNG.
+            Заполните один бриф и получите SEO-заголовок, описание и пять фотореалистичных слайдов.
+            Без общих советов и выдуманных характеристик.
           </p>
-          <a className="hero-action" href="#tool">Собрать карточку бесплатно <span>↘</span></a>
-          <p className="hero-note">Без регистрации · фото не уходит на сервер</p>
+          <div className="hero-actions">
+            <a className="hero-action" href="#tool">Создать карточку <span>→</span></a>
+            <Link className="hero-secondary" href="/?mode=audit#tool">Проверить готовую карточку</Link>
+          </div>
+          <div className="hero-proof" aria-label="Условия сервиса">
+            <span>Бесплатно</span><span>Без регистрации</span><span>Фото остаётся в браузере</span>
+          </div>
         </div>
-        <div className="hero-deck" aria-hidden="true">
-          <div className="hero-deck-label">AI PRODUCT SHOOT · 01/05</div>
-          <article className="hero-photo-card">
+        <div className="hero-deck">
+          <article className="hero-photo-card" aria-label="Пример фотореалистичного кадра товара">
             <Image src="/cardfix-photoreal-hero.png" alt="" fill priority sizes="(max-width: 1000px) 92vw, 43vw" />
-            <div className="hero-photo-shade" />
-            <span>01 · ОБЛОЖКА</span>
-            <b>Порядок<br />начинается здесь</b>
-            <i>Фотореалистичная сцена + точный текст</i>
-            <small>CF / AI STUDIO</small>
+            <div className="hero-photo-caption"><span>Пример AI-сцены</span><b>Ваш товар остаётся главным</b></div>
           </article>
-          <div className="hero-ai-stamp"><strong>AI</strong><span>PHOTO + SEO<br />+ COPY</span></div>
+          <aside className="hero-output-sheet" aria-label="Состав готового комплекта">
+            <p>Готовый комплект</p>
+            <ol>
+              <li><span>01</span><div><b>SEO</b><small>Заголовок и запросы</small></div></li>
+              <li><span>02</span><div><b>Текст</b><small>Описание и выгоды</small></div></li>
+              <li><span>03—07</span><div><b>Слайды</b><small>Пять PNG 900 × 1200</small></div></li>
+            </ol>
+            <footer><span>GigaChat</span><span>Только факты из брифа</span></footer>
+          </aside>
         </div>
       </section>
       <section id="tool" className="tool-section">
