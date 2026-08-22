@@ -341,6 +341,7 @@ const riskyClaimRules = [
   { source: /порч|срок хран/i, claim: /порч|срок хран/i },
   { source: /отзыв|покупател|пользовател/i, claim: /проверен.*(?:покупател|пользовател)|пользовател.*довол|реальн.*отзыв|опыт.*пользовател/i },
   { source: /исследован|испытан|тестирован|доказан/i, claim: /исследован|испытан|тестирован|доказан/i },
+  { source: /защищ|высых|посторонн\w*\s+запах/i, claim: /защищ|высых|посторонн\w*\s+запах/i },
 ];
 
 function getAuditSource(body: AuditRequest) {
@@ -391,10 +392,14 @@ function applyFactFirewall<T extends AuditResult | CreateResult>(result: T, sour
     .map((item) => sanitizeClaimText(item, source))
     .filter((item) => item && item.length > 12);
   const missingAnswers = result.missingFacts.map((item) => `${item} — нужно уточнить и указать в характеристиках.`);
+  const checkedPositioning = sanitizeClaimText(result.positioning, source);
+  const positioning = normalizeComparable(checkedPositioning) === normalizeComparable(descriptionLead)
+    ? `${result.productName}: ${descriptionBullets[0] || "основные свойства собраны из брифа"}`
+    : checkedPositioning || descriptionLead;
 
   return {
     ...common,
-    positioning: sanitizeClaimText(result.positioning, source) || descriptionLead,
+    positioning,
     marketplaceFit: sanitizeClaimText(result.marketplaceFit, source),
     longTailKeywords: result.longTailKeywords
       .map((item) => sanitizeClaimText(item, source))
@@ -465,6 +470,10 @@ function extractConfirmedFacts(source: string) {
       .map((item) => normalizeString(item).replace(/[.!?]+$/, ""))
       .filter((item) => item.length >= 8 && item.length <= 220),
   ).slice(0, 8);
+}
+
+function normalizeComparable(value: string) {
+  return value.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, " ").trim();
 }
 
 function hasUnsupportedClaim(text: string, source: string) {
