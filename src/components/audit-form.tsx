@@ -15,6 +15,7 @@ type InfographicSlide = {
 };
 
 type AuditResult = {
+  confirmedFacts: string[];
   descriptionBullets: string[];
   descriptionLead: string;
   infographicSlides: InfographicSlide[];
@@ -30,6 +31,7 @@ type AuditResult = {
 };
 
 type CreateResult = {
+  confirmedFacts: string[];
   descriptionBullets: string[];
   descriptionLead: string;
   infographicSlides: InfographicSlide[];
@@ -47,6 +49,15 @@ type CreateResult = {
 
 type AuditMeta = { generatedAt: string; model: string; provider: string };
 type AuditResponse = { meta: AuditMeta; result: AuditResult | CreateResult };
+type StoredProject = {
+  auditForm: typeof initialAuditForm;
+  createForm: typeof initialCreateForm;
+  mode: AuditMode;
+  result: AuditResult | CreateResult | null;
+  resultMeta: AuditMeta | null;
+  savedAt: string;
+  version: 1;
+};
 
 declare global {
   interface Window {
@@ -92,6 +103,8 @@ const createExample = {
   questions: "Какие размеры? Можно ли ставить в микроволновку? Есть ли маркировка BPA free?",
 };
 
+const projectStorageKey = "cardfix-project-v1";
+
 export function AuditForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -105,14 +118,59 @@ export function AuditForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [copiedLabel, setCopiedLabel] = useState("");
+  const [hasRestored, setHasRestored] = useState(false);
+  const [savedAt, setSavedAt] = useState("");
+  const [exportSlides, setExportSlides] = useState<(string | null)[]>([]);
 
   const resultText = useMemo(() => (result ? formatResult(result) : ""), [result]);
+
+  useEffect(() => {
+    const restoreTimer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(projectStorageKey);
+        if (raw) {
+          const saved = JSON.parse(raw) as StoredProject;
+          if (saved.version === 1) {
+            setAuditForm(saved.auditForm || initialAuditForm);
+            setCreateForm(saved.createForm || initialCreateForm);
+            setResult(saved.result ? { ...saved.result, confirmedFacts: saved.result.confirmedFacts || [] } : null);
+            setResultMeta(saved.resultMeta || null);
+            setSavedAt(saved.savedAt || "");
+            if (saved.mode !== mode) router.replace(`/?mode=${saved.mode}#tool`, { scroll: false });
+          }
+        }
+      } catch {
+        window.localStorage.removeItem(projectStorageKey);
+      } finally {
+        setHasRestored(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(restoreTimer);
+  }, [mode, router]);
+
+  useEffect(() => {
+    if (!hasRestored) return;
+    const nextSavedAt = new Date().toISOString();
+    const project: StoredProject = {
+      auditForm,
+      createForm,
+      mode,
+      result,
+      resultMeta,
+      savedAt: nextSavedAt,
+      version: 1,
+    };
+    window.localStorage.setItem(projectStorageKey, JSON.stringify(project));
+    const savedTimer = window.setTimeout(() => setSavedAt(nextSavedAt), 0);
+    return () => window.clearTimeout(savedTimer);
+  }, [auditForm, createForm, hasRestored, mode, result, resultMeta]);
 
   function switchMode(nextMode: AuditMode) {
     setResult(null);
     setResultMeta(null);
     setError("");
     setCopiedLabel("");
+    setExportSlides([]);
     router.replace(`/?mode=${nextMode}#tool`, { scroll: false });
     reachYandexGoal(nextMode === "audit" ? "mode_audit_selected" : "mode_create_selected");
   }
@@ -144,6 +202,7 @@ export function AuditForm() {
     setResult(null);
     setError("");
     setCopiedLabel("");
+    setExportSlides([]);
 
     try {
       const response = await fetch("/api/audit", {
@@ -176,6 +235,30 @@ export function AuditForm() {
     } catch {
       setError("Не удалось скопировать автоматически. Выделите текст вручную.");
     }
+  }
+
+  function resetProject() {
+    if (!window.confirm("Начать новый проект? Текущий бриф и результат будут удалены из этого браузера.")) return;
+    setAuditForm(initialAuditForm);
+    setCreateForm(initialCreateForm);
+    setProductImage("");
+    setImageName("");
+    setResult(null);
+    setResultMeta(null);
+    setExportSlides([]);
+    setError("");
+    window.localStorage.removeItem(projectStorageKey);
+  }
+
+  async function exportProject() {
+    if (!result) return;
+    const images = await Promise.all(exportSlides.map((url) => url ? blobUrlToDataUrl(url) : Promise.resolve("")));
+    const documentHtml = buildProjectHtml(result, resultMeta, images);
+    downloadBlob(
+      new Blob([documentHtml], { type: "text/html;charset=utf-8" }),
+      `cardfix-${safeFileName(result.productName)}.html`,
+    );
+    reachYandexGoal("project_export");
   }
 
   return (
@@ -222,15 +305,17 @@ export function AuditForm() {
         <section id="cardfix-result" className="result-panel" aria-live="polite">
           <div className="panel-heading result-heading">
             <div><p className="eyebrow">{resultMeta ? `${resultMeta.provider} · ${resultMeta.model}` : "Выдача"}</p><h2>{result ? "Готовый комплект" : "Не советы. Материалы."}</h2></div>
-            {result ? <button type="button" className="copy-all-button" onClick={() => copyText(resultText, "all")}>{copiedLabel === "all" ? "Скопировано" : "Копировать тексты"}</button> : null}
+            {result ? <div className="result-actions"><button type="button" className="copy-all-button" onClick={() => copyText(resultText, "all")}>{copiedLabel === "all" ? "Скопировано" : "Копировать тексты"}</button><button type="button" className="export-project-button" onClick={exportProject}>Скачать комплект</button></div> : null}
           </div>
+
+          <div className="project-state"><span>{savedAt ? `Сохранено в браузере · ${new Date(savedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "Проект сохранится автоматически"}</span>{result || auditForm.description || createForm.productDescription ? <button type="button" onClick={resetProject}>Новый проект</button> : null}</div>
 
           {isLoading ? <LoadingState mode={mode} /> : result ? (
             <>
               <AiReceipt meta={resultMeta} />
               {result.mode === "audit"
-                ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} />
-                : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} />}
+                ? <AuditResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} onSlidesChange={setExportSlides} />
+                : <CreateResultView result={result} copiedLabel={copiedLabel} onCopy={copyText} productImage={productImage} onSlidesChange={setExportSlides} />}
             </>
           ) : <EmptyResult />}
         </section>
@@ -268,8 +353,8 @@ function CreateFields({ form, setForm }: { form: typeof initialCreateForm; setFo
 
 function PhotoField({ productImage, imageName, onChange, onRemove }: { productImage: string; imageName: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onRemove: () => void }) {
   return <div className="photo-field">
-    <div><strong>Фото настоящего товара</strong><small>Наложим на AI-сцену. Фото не уходит на сервер.</small></div>
-    {productImage ? <div className="photo-ready"><img src={productImage} alt="Загруженный товар" /><span>{imageName}</span><button type="button" onClick={onRemove}>Убрать</button></div> : <label className="photo-drop"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={onChange} /><span>＋</span><b>Выбрать фото</b><small>JPG, PNG или WebP · до 8 МБ</small></label>}
+    <div><strong>Фото настоящего товара</strong><small>Наложим на AI-сцену без отправки файла на сервер. Лучше всего работает PNG без фона.</small></div>
+    {productImage ? <div className="photo-ready"><img src={productImage} alt="Загруженный товар" /><span>{imageName}</span><button type="button" onClick={onRemove}>Убрать</button></div> : <label className="photo-drop"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={onChange} /><span>＋</span><b>Выбрать фото</b><small>PNG без фона, JPG или WebP · до 8 МБ</small></label>}
   </div>;
 }
 
@@ -301,24 +386,26 @@ function AiReceipt({ meta }: { meta: AuditMeta | null }) {
   return <div className="ai-receipt"><span className="ai-receipt-mark">AI</span><div><strong>{meta.model} · генерация по вашему брифу</strong><p>{new Date(meta.generatedAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })} · тексты и структура созданы заново</p></div></div>;
 }
 
-function AuditResultView({ result, copiedLabel, onCopy, productImage }: { result: AuditResult; copiedLabel: string; onCopy: CopyHandler; productImage: string }) {
+function AuditResultView({ result, copiedLabel, onCopy, productImage, onSlidesChange }: { result: AuditResult; copiedLabel: string; onCopy: CopyHandler; productImage: string; onSlidesChange: (slides: (string | null)[]) => void }) {
   return <div className="result-content package-result">
     <PackageLead eyebrow={`Оценка исходника ${result.score}/100`} title={result.productName} text={result.verdict} />
+    <ConfirmedFacts items={result.confirmedFacts || []} />
     <ReadyCopy result={result} copiedLabel={copiedLabel} onCopy={onCopy} />
     <KeywordSection keywords={result.keywords} />
-    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} />
+    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} onSlidesChange={onSlidesChange} />
     <NumberedSection title="Что было слабым" items={result.problems} tone="danger" />
     <NumberedSection title="Что исправить сначала" items={result.priorityActions} tone="priority" />
     <MissingFacts items={result.missingFacts} />
   </div>;
 }
 
-function CreateResultView({ result, copiedLabel, onCopy, productImage }: { result: CreateResult; copiedLabel: string; onCopy: CopyHandler; productImage: string }) {
+function CreateResultView({ result, copiedLabel, onCopy, productImage, onSlidesChange }: { result: CreateResult; copiedLabel: string; onCopy: CopyHandler; productImage: string; onSlidesChange: (slides: (string | null)[]) => void }) {
   return <div className="result-content package-result">
     <PackageLead eyebrow="Позиционирование" title={result.productName} text={result.positioning} note={result.marketplaceFit} />
+    <ConfirmedFacts items={result.confirmedFacts || []} />
     <ReadyCopy result={result} copiedLabel={copiedLabel} onCopy={onCopy} />
     <KeywordSection keywords={result.keywords} longTail={result.longTailKeywords} />
-    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} />
+    <InfographicGallery slides={result.infographicSlides} productName={result.productName} productImage={productImage} onSlidesChange={onSlidesChange} />
     <NumberedSection title="Ответы на сомнения" items={result.objections} />
     <MissingFacts items={result.missingFacts} />
     <Checklist items={result.publicationChecklist} />
@@ -329,6 +416,11 @@ type CopyHandler = (text: string, label: string) => void;
 
 function PackageLead({ eyebrow, title, text, note }: { eyebrow: string; title: string; text: string; note?: string }) {
   return <section className="package-lead"><p>{eyebrow}</p><h3>{title}</h3><strong>{text}</strong>{note ? <span>{note}</span> : null}</section>;
+}
+
+function ConfirmedFacts({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return <section className="confirmed-facts"><div><span>✓</span><h3>Основание результата</h3></div><p>Эти данные взяты из вашего брифа. Остальные характеристики не должны появляться в публикации без проверки.</p><ul>{items.map((item) => <li key={item}>{item}</li>)}</ul></section>;
 }
 
 function ReadyCopy({ result, copiedLabel, onCopy }: { result: AuditResult | CreateResult; copiedLabel: string; onCopy: CopyHandler }) {
@@ -344,11 +436,12 @@ function KeywordSection({ keywords, longTail = [] }: { keywords: string[]; longT
   return <section className="keyword-section"><div className="section-cap"><span>ПОИСК</span><h3>SEO-карта</h3></div><div className="keyword-group"><b>Базовые фразы</b><div className="tag-list">{keywords.map((item) => <span key={item}>{item}</span>)}</div></div>{longTail.length ? <div className="keyword-group"><b>Точные длинные запросы</b><ul>{longTail.map((item) => <li key={item}>{item}</li>)}</ul></div> : null}</section>;
 }
 
-function InfographicGallery({ slides, productName, productImage }: { slides: InfographicSlide[]; productName: string; productImage: string }) {
+function InfographicGallery({ slides, productName, productImage, onSlidesChange }: { slides: InfographicSlide[]; productName: string; productImage: string; onSlidesChange: (slides: (string | null)[]) => void }) {
   const [renderVersion, setRenderVersion] = useState(0);
   const [renderedSlides, setRenderedSlides] = useState<(string | null)[]>([]);
   const [renderStatuses, setRenderStatuses] = useState<Array<"idle" | "generating" | "ready" | "error">>([]);
   const imageUrls = useRef(new Set<string>());
+  useEffect(() => onSlidesChange(renderedSlides), [onSlidesChange, renderedSlides]);
   useEffect(() => {
     const controller = new AbortController();
     imageUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -473,7 +566,7 @@ async function downloadSlidePng(slide: InfographicSlide, index: number, productN
       context.save();
       context.shadowColor = "rgba(0,0,0,.42)";
       context.shadowBlur = 42;
-      context.globalCompositeOperation = "multiply";
+      context.globalCompositeOperation = "source-over";
       context.drawImage(image, x, y, width, height);
       context.restore();
     } catch { /* The generated scene remains usable without the local overlay. */ }
@@ -579,6 +672,7 @@ function loadImage(source: string) {
 function formatResult(result: AuditResult | CreateResult) {
   const common = [
     `ТОВАР\n${result.productName}`,
+    `\nПОДТВЕРЖДЁННЫЕ ФАКТЫ ИЗ БРИФА\n${formatList(result.confirmedFacts || [])}`,
     `\nSEO-ЗАГОЛОВОК\n${result.seoTitle}`,
     `\nОПИСАНИЕ\n${result.descriptionLead}\n${formatList(result.descriptionBullets)}`,
     `\nКЛЮЧЕВЫЕ ФРАЗЫ\n${formatList(result.keywords)}`,
@@ -590,6 +684,45 @@ function formatResult(result: AuditResult | CreateResult) {
 }
 
 function formatList(items: string[]) { return items.map((item, index) => `${index + 1}. ${item}`).join("\n"); }
+
+async function blobUrlToDataUrl(url: string) {
+  const blob = await fetch(url).then((response) => response.blob());
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function buildProjectHtml(result: AuditResult | CreateResult, meta: AuditMeta | null, images: string[]) {
+  const cards = result.infographicSlides.map((slide, index) => `
+    <article class="slide">
+      ${images[index] ? `<img src="${images[index]}" alt="">` : `<div class="placeholder">Фотослайд ещё не создан</div>`}
+      <div class="shade"></div>
+      <div class="copy"><small>${escapeHtml(slide.role)}</small><b>${escapeHtml(slide.headline)}</b><p>${escapeHtml(slide.subheadline)}</p></div>
+    </article>`).join("");
+  const text = escapeHtml(formatResult(result));
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(result.productName)} · CardFix AI</title><style>
+  :root{color-scheme:light;font-family:Arial,sans-serif;color:#17171d;background:#f3f4f7}body{max-width:1100px;margin:auto;padding:32px 20px 80px}header{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #694ff8;padding-bottom:20px}h1{font-size:clamp(32px,6vw,64px);margin:28px 0 8px}header b{color:#694ff8}.meta{color:#666}.slides{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:34px 0}.slide{position:relative;aspect-ratio:3/4;overflow:hidden;border-radius:22px;background:#17171d;color:#fff}.slide img{width:100%;height:100%;object-fit:cover}.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,8,12,.88),rgba(8,8,12,0) 62%)}.copy{position:absolute;inset:20px}.copy small{display:block;color:#c8ff43;font-weight:800;text-transform:uppercase}.copy b{display:block;margin-top:22px;font-size:clamp(22px,3vw,38px);line-height:1}.copy p{max-width:80%;line-height:1.35}.placeholder{display:grid;height:100%;place-items:center;color:#aaa;padding:20px;text-align:center}pre{white-space:pre-wrap;background:#fff;border:1px solid #dedfe7;border-radius:20px;padding:24px;line-height:1.55}footer{margin-top:28px;color:#777;font-size:13px}@media print{body{background:#fff}.slide{break-inside:avoid}pre{border:0;padding:0}}</style></head><body><header><strong>CF / <b>AI STUDIO</b></strong><span class="meta">${meta ? `${escapeHtml(meta.provider)} · ${escapeHtml(meta.model)} · ${new Date(meta.generatedAt).toLocaleString("ru-RU")}` : "CardFix AI"}</span></header><h1>${escapeHtml(result.productName)}</h1><p>Комплект сохранён из CardFix AI. Перед публикацией проверьте факты из раздела «Уточнить».</p><section class="slides">${cards}</section><pre>${text}</pre><footer>CardFix AI · автономная копия проекта</footer></body></html>`;
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function safeFileName(value: string) {
+  return value.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60) || "project";
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char] || char);
+}
 
 function reachYandexGoal(goalName: string) {
   const counterId = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;

@@ -8,6 +8,7 @@ import {
   validateAuditPayload,
 } from "@/lib/audit-service";
 import { getSafeGigaChatError } from "@/lib/gigachat-client";
+import { guardApiRequest } from "@/lib/api-guard";
 
 const fallbackError =
   "GigaChat временно не ответил. Попробуйте повторить запрос через минуту.";
@@ -15,12 +16,24 @@ const fallbackError =
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const blocked = guardApiRequest(request, {
+    limit: 5,
+    maxBodyBytes: 32 * 1024,
+    namespace: "audit",
+    windowMs: 10 * 60 * 1000,
+  });
+  if (blocked) return blocked;
+
   let body: AuditApiRequest;
 
   try {
     body = (await request.json()) as AuditApiRequest;
   } catch {
     return NextResponse.json({ error: "Некорректный JSON в запросе" }, { status: 400 });
+  }
+
+  if ((body as AuditApiRequest & { website?: unknown }).website) {
+    return NextResponse.json({ error: "Запрос отклонён." }, { status: 400 });
   }
 
   const mode = body.mode || "audit";

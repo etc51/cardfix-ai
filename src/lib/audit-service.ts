@@ -32,6 +32,7 @@ export type InfographicSlide = {
 };
 
 export type AuditResult = {
+  confirmedFacts: string[];
   descriptionBullets: string[];
   descriptionLead: string;
   infographicSlides: InfographicSlide[];
@@ -47,6 +48,7 @@ export type AuditResult = {
 };
 
 export type CreateResult = {
+  confirmedFacts: string[];
   descriptionBullets: string[];
   descriptionLead: string;
   infographicSlides: InfographicSlide[];
@@ -83,6 +85,7 @@ export async function generateAuditResult(body: AuditRequest): Promise<AuditResu
   const result: AuditResult = {
     mode: "audit",
     productName,
+    confirmedFacts: extractConfirmedFacts(getAuditSource(body)),
     score: normalizeScore(rawResult.score),
     verdict: normalizeString(rawResult.verdict),
     seoTitle: normalizeString(rawResult.seoTitle),
@@ -107,6 +110,7 @@ export async function generateCreateResult(body: CreateRequest): Promise<CreateR
   const result: CreateResult = {
     mode: "create",
     productName,
+    confirmedFacts: extractConfirmedFacts(getCreateSource(body)),
     positioning: normalizeString(rawResult.positioning),
     marketplaceFit: normalizeString(rawResult.marketplaceFit),
     seoTitle: normalizeString(rawResult.seoTitle),
@@ -130,6 +134,7 @@ export function isValidAuditResult(result: unknown): result is AuditResult {
   return (
     value?.mode === "audit" &&
     typeof value.productName === "string" &&
+    Array.isArray(value.confirmedFacts) &&
     typeof value.score === "number" &&
     typeof value.verdict === "string" &&
     typeof value.seoTitle === "string" &&
@@ -148,6 +153,7 @@ export function isValidCreateResult(result: unknown): result is CreateResult {
   return (
     value?.mode === "create" &&
     typeof value.productName === "string" &&
+    Array.isArray(value.confirmedFacts) &&
     typeof value.positioning === "string" &&
     typeof value.marketplaceFit === "string" &&
     typeof value.seoTitle === "string" &&
@@ -185,7 +191,7 @@ function buildAuditPrompt(body: AuditRequest) {
     `Правило площадки: ${marketplaceRule}`,
     "Сначала найди главное обещание покупателю, затем перепиши контент. Заголовок — естественный и поисковый, без набивки синонимами.",
     "descriptionLead — 2 конкретных предложения. descriptionBullets — 5–7 коротких выгод в формате «свойство → польза».",
-    "Создай ровно 5 слайдов инфографики. На каждом: роль слайда, заголовок до 6 слов, подзаголовок до 12 слов, короткий бейдж и конкретная композиция для дизайнера.",
+    "Создай ровно 5 слайдов инфографики. На каждом: роль слайда, заголовок до 6 слов, подзаголовок до 12 слов, короткий бейдж и только одну фотореалистичную сцену без текста, таблиц, скриншотов, отзывов и коллажей.",
     "Перед ответом проверь: можно ли заменить название товара на любое другое без потери смысла? Если да — перепиши конкретнее.",
     "Критическое правило: если характеристика перечислена в missingFacts, запрещено утверждать её наличие или отсутствие в любом другом поле, включая infographicSlides.",
     "Ответь строго JSON без markdown и текста вне JSON.",
@@ -213,7 +219,7 @@ function buildCreatePrompt(body: CreateRequest) {
     "descriptionLead — 2 предложения, которые объясняют товар и основную пользу. descriptionBullets — 5–7 выгод в формате «факт → польза покупателю».",
     "keywords — 8–12 базовых релевантных фраз; longTailKeywords — 5–7 точных длинных запросов без выдуманных характеристик.",
     "Создай ровно 5 слайдов инфографики как связанную продающую историю: обложка, ключевая выгода, доказательства или комплектация, сценарий использования, снятие главного сомнения.",
-    "Для каждого слайда дай headline до 6 слов, subheadline до 12 слов, badge до 3 слов и visualDirection с конкретной композицией, фоном, акцентом и расположением товара.",
+    "Для каждого слайда дай headline до 6 слов, subheadline до 12 слов, badge до 3 слов и visualDirection для одной фотореалистичной сцены с конкретным фоном, светом и расположением товара. Запрещены таблицы, отзывы, скриншоты, схемы, текст внутри изображения и коллажи до/после.",
     "objections — короткие готовые ответы на реальные сомнения. publicationChecklist — только действия, без которых карточку опасно публиковать.",
     "Перед ответом проверь, что текст нельзя без изменений применить к другому товару.",
     "Критическое правило: если характеристика перечислена в missingFacts, запрещено утверждать её наличие или отсутствие в любом другом поле, включая objections и infographicSlides.",
@@ -237,7 +243,7 @@ function buildAuditReviewPrompt(body: AuditRequest, draft: unknown) {
     "Особенно запрещено выдумывать: размеры и объём, сертификаты, безопасность для здоровья, BPA free, СВЧ, духовку, морозилку, температуру, гарантию, материал, страну, срок службы.",
     "Если факт есть в missingFacts, он не может одновременно быть заявлен как истина или ложь в seoTitle, описании, keywords, objections или слайдах.",
     "Не называй складывающийся друг в друга товар складным. Не добавляй слова «оптом», «официальный», «оригинал», если пользователь этого не писал.",
-    "Сохрани конкретику и пять слайдов, но замени недоказанные тезисы на подтверждённые выгоды.",
+    "Сохрани конкретику и пять слайдов, но замени недоказанные тезисы на подтверждённые выгоды. В visualDirection разрешена только одна фотографическая сцена без таблиц, отзывов, скриншотов, надписей и коллажей.",
     "Ответь только исправленным JSON без markdown.",
     "",
     `Исходная карточка: ${limitText(body.description, 5000)}`,
@@ -255,7 +261,7 @@ function buildCreateReviewPrompt(body: CreateRequest, draft: unknown) {
     "Если факт есть в missingFacts, он не может одновременно быть заявлен как истина или ложь в seoTitle, описании, keywords, objections или слайдах.",
     "Не называй складывающийся друг в друга товар складным. Не добавляй запросы «оптом», «официальный», «оригинал», если этого нет во входных данных.",
     "objections должны честно говорить «нужно уточнить», если ответа нет. visualDirection не должна показывать конкретные размеры, сертификаты или маркировки, которых нет в брифе.",
-    "Сохрани сильную продающую подачу и ровно пять слайдов, но строй её на подтверждённых свойствах.",
+    "Сохрани сильную продающую подачу и ровно пять слайдов, но строй её на подтверждённых свойствах. В visualDirection разрешена только одна фотографическая сцена без таблиц, отзывов, скриншотов, надписей и коллажей.",
     "Ответь только исправленным JSON без markdown.",
     "",
     `Маркетплейс: ${body.marketplace}`,
@@ -332,6 +338,9 @@ const riskyClaimRules = [
   { source: /духов|запекан/i, claim: /духов|запекан/i },
   { source: /температур|градус/i, claim: /температур|градус/i },
   { source: /гарант/i, claim: /гарант/i },
+  { source: /порч|срок хран/i, claim: /порч|срок хран/i },
+  { source: /отзыв|покупател|пользовател/i, claim: /проверен.*(?:покупател|пользовател)|пользовател.*довол|реальн.*отзыв|опыт.*пользовател/i },
+  { source: /исследован|испытан|тестирован|доказан/i, claim: /исследован|испытан|тестирован|доказан/i },
 ];
 
 function getAuditSource(body: AuditRequest) {
@@ -404,18 +413,28 @@ function sanitizeInfographicSlides(
   descriptionLead: string,
   safeBullets: string[],
 ) {
-  return slides.map((slide, index) => ({
-    role: sanitizeClaimText(slide.role, source) || `Слайд ${index + 1}`,
-    headline: sanitizeClaimText(slide.headline, source) || productName,
-    subheadline:
-      sanitizeClaimText(slide.subheadline, source) ||
-      safeBullets[index % Math.max(1, safeBullets.length)] ||
-      descriptionLead,
-    badge: sanitizeClaimText(slide.badge, source) || "Факт товара",
-    visualDirection:
-      sanitizeClaimText(slide.visualDirection, source) ||
-      "Товар крупным планом на чистом фоне; рядом один подтверждённый факт без неподтверждённых значков.",
-  }));
+  const roles = ["Обложка", "Главная выгода", "Деталь", "В использовании", "Финальный кадр"];
+  const directions = [
+    "Один товар крупным планом в чистой студийной сцене; мягкий направленный свет; свободная верхняя левая треть; без текста и дополнительных предметов, меняющих комплектацию.",
+    "Один товар в естественной бытовой сцене использования; дневной свет; действие понятно без схем и надписей; свободная верхняя треть.",
+    "Макросъёмка подтверждённой детали товара; малая глубина резкости; физически правдоподобные материалы; без значков, стрелок и текста.",
+    "Один правдоподобный сценарий использования товара; человек только если он нужен для масштаба; без коллажей до/после и без надписей.",
+    "Премиальный каталожный кадр товара в аккуратном окружении; спокойный фон; чистая зона под текст; без логотипов и выдуманной комплектации.",
+  ];
+
+  return roles.map((role, index) => {
+    const slide = slides[index];
+    return {
+      role,
+      headline: sanitizeClaimText(slide?.headline || "", source) || productName,
+      subheadline:
+        sanitizeClaimText(slide?.subheadline || "", source) ||
+        safeBullets[index % Math.max(1, safeBullets.length)] ||
+        descriptionLead,
+      badge: sanitizeClaimText(slide?.badge || "", source) || "По вашему брифу",
+      visualDirection: directions[index],
+    };
+  });
 }
 
 function sanitizeClaimText(value: string, source: string) {
@@ -428,6 +447,7 @@ function sanitizeClaimText(value: string, source: string) {
   text = text
     .replace(/качественн\w*\s+пластик/gi, "пластик")
     .replace(/идеальн\w*/gi, "подходит")
+    .replace(/подходитой/gi, "подходящей")
     .replace(/сохран(?:ить|яют|яет)\s+свежесть\s+продуктов\s+надолго/gi, "хранить продукты под плотной крышкой")
     .replace(/\s+надолго\b/gi, "")
     .replace(/\s{2,}/g, " ")
@@ -436,6 +456,15 @@ function sanitizeClaimText(value: string, source: string) {
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   const safeSentences = sentences.filter((sentence) => !hasUnsupportedClaim(sentence, source));
   return safeSentences.join(" ").trim();
+}
+
+function extractConfirmedFacts(source: string) {
+  return uniqueStrings(
+    source
+      .split(/[\n;]+|(?<=[.!?])\s+/)
+      .map((item) => normalizeString(item).replace(/[.!?]+$/, ""))
+      .filter((item) => item.length >= 8 && item.length <= 220),
+  ).slice(0, 8);
 }
 
 function hasUnsupportedClaim(text: string, source: string) {

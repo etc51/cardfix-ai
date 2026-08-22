@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSafeGigaChatError, requestGigaChatImage } from "@/lib/gigachat-client";
+import { guardApiRequest } from "@/lib/api-guard";
 
 export const maxDuration = 120;
 export const dynamic = "force-dynamic";
@@ -20,6 +21,14 @@ function safeText(value: unknown, maxLength: number) {
 }
 
 export async function POST(request: Request) {
+  const blocked = guardApiRequest(request, {
+    limit: 18,
+    maxBodyBytes: 8 * 1024,
+    namespace: "render-slide",
+    windowMs: 10 * 60 * 1000,
+  });
+  if (blocked) return blocked;
+
   try {
     const body = (await request.json()) as SlideRequest;
     const productName = safeText(body.productName, 180);
@@ -43,13 +52,13 @@ export async function POST(request: Request) {
       ? "Не рисуй сам товар. Создай правдоподобную пустую сцену и чистую поверхность для последующего размещения настоящего товара в нижней центральной части кадра."
       : `Главный объект кадра — реалистичный товар «${productName}». Не добавляй неподтвержденные надписи, маркировки или логотипы на товар.`;
     const prompt = [
-      "Создай вертикальный рекламный кадр для карточки российского маркетплейса, композиция 3:4.",
+      "Создай один вертикальный рекламный кадр для карточки российского маркетплейса. Композиция должна безопасно обрезаться из квадрата в 3:4: главный объект держи в центральных 70% кадра.",
       productInstruction,
       `Роль кадра: ${role || "презентация товара"}.`,
       `Арт-направление: ${visualDirection}.`,
       `Визуальный стиль: ${sceneStyles[index % sceneStyles.length]}.`,
       "Фотореализм, естественные материалы, физически правдоподобные тени и отражения, детализация профессиональной предметной съёмки.",
-      "Оставь спокойное тёмное или нейтральное пространство в верхней левой трети под заголовок.",
+      "Оставь спокойное тёмное или нейтральное пространство в верхней левой трети под заголовок, но сам заголовок не рисуй.",
       "Никакого текста, букв, цифр, ценников, логотипов, рамок, интерфейсов, коллажей и водяных знаков внутри изображения.",
     ].join(" ");
 
